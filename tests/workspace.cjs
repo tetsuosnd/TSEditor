@@ -6,7 +6,7 @@ fs.writeFileSync(root+'/test.jl','1+1')
 fs.writeFileSync(root+'/ignore.png','ignored')
 const states=new Map(),metas=new Map()
 let allow=false
-const fake={app:{whenReady:()=>Promise.resolve(),quit:()=>{}},BrowserWindow:class{
+const fake={app:{getPath:()=>root,whenReady:()=>Promise.resolve(),quit:()=>{}},BrowserWindow:class{
  webContents={on(){},setWindowOpenHandler(){},send(n,v){if(v.type==='state')states.set(v.id,v.data);if(n==='meta')metas.set(v.id,v)}}
  on(n,f){events[n]=f}loadFile(){}isDestroyed(){return false}destroy(){}
 },dialog:{showOpenDialog:async()=>({filePaths:[root]}),showMessageBox:async()=>({response:Number(allow)})},ipcMain:{on(n,f){events[n]=f},handle(n,f){events[n]=f}}}
@@ -60,5 +60,23 @@ for(const [key,t] of Object.entries(require('../templates'))){
  assert.equal(metas.get(m.id).dirty,false)
  await events.closeTab({},m.id)
 }
-console.log('workspace and templates PASS')
+const {current,defaults}=await events.preambles({})
+const custom=current.japanese+'\n\\usepackage{bm}\n\\newcommand{\\vect}[1]{\\bm{#1}}'
+await events.preambles({},{...current,japanese:custom})
+assert.equal((await events.preambles({})).current.japanese,custom)
+await assert.rejects(events.preambles({},{...current,japanese:custom+'\n\\begin{document}'}))
+await assert.rejects(events.preambles({},{...current,beamer:''}))
+const original=fs.readFileSync(root+'/japanese-main.tex','utf8')
+for(const key of ['japanese','english','beamer']){
+ const m=await events.document({},'template',key)
+ events.ready({},m.id)
+ await wait()
+ const text=states.get(m.id).lines.join('\n')
+ assert.equal(text,key==='japanese'?original.replace(defaults.japanese,custom):require('../templates')[key].text)
+ await events.closeTab({},m.id)
+}
+assert.equal(fs.readFileSync(root+'/japanese-main.tex','utf8'),original)
+await events.preambles({},defaults)
+assert.deepEqual((await events.preambles({})).current,defaults)
+console.log('workspace, templates and preambles PASS')
 })().finally(async()=>{allow=true;await events.close({preventDefault(){}});fs.rmSync(root,{recursive:true})})

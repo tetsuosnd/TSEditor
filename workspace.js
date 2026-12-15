@@ -130,5 +130,49 @@ picker.onclose=()=>{
 }
 el('new').onclick=chooseTemplate
 el('save').onclick=()=>tell(active,{save:true})
-host.on('shortcut',k=>picker.open?undefined:k==='w'?closeDoc(active):el(({o:'open',n:'new',b:'toggle',folder:'folder'})[k]).click())
+host.on('shortcut',k=>picker.open||prefs.open?undefined:k==='w'?closeDoc(active):el(({',':'settings',o:'open',n:'new',b:'toggle',folder:'folder'})[k]).click())
 openDoc('new')
+
+const prefs=el('preferences'),editor=el('preamble'),warning=el('warning')
+const choices=[...el('choices').querySelectorAll('button')]
+let settings,selected='japanese'
+function switchType(key){
+ selected=key
+ for(const button of choices)button.setAttribute('aria-pressed',String(button.dataset.key===key))
+ editor.value=settings.current[key]
+ warning.textContent=''
+}
+for(const button of choices)button.onclick=()=>switchType(button.dataset.key)
+el('settings').onclick=async()=>{
+ settings=await host.preambles()
+ switchType(selected)
+ prefs.showModal()
+ editor.focus()
+}
+editor.oninput=()=>{settings.current[selected]=editor.value;warning.textContent=''}
+el('restore').onclick=()=>{
+ settings.current[selected]=settings.defaults[selected]
+ switchType(selected)
+ editor.focus()
+}
+el('cancelSettings').onclick=()=>prefs.close()
+prefs.onclose=()=>tell(active,{focus:true})
+prefs.onkeydown=e=>{
+ if(e.metaKey&&e.key==='s'&&!e.isComposing){e.preventDefault();el('apply').click()}
+}
+el('apply').onclick=async()=>{
+ for(const button of choices){
+  const key=button.dataset.key
+  const value=settings.current[key]
+  if(!/^\s*\\documentclass\b/m.test(value)||/^\s*\\(?:begin|end)\s*\{document\}/m.test(value)){
+   switchType(key)
+   warning.textContent='\\documentclass を含め、\\begin{document} の直前までを入力してください。'
+   editor.focus()
+   return
+  }
+ }
+ el('apply').disabled=true
+ try{await host.preambles(settings.current);prefs.close()}
+ catch(e){warning.textContent=e.message}
+ finally{el('apply').disabled=false}
+}

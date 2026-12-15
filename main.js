@@ -7,6 +7,8 @@ let win,root='',serial=0,closing=false
 const docs=new Map()
 const send=(name,data)=>{if(win&&!win.isDestroyed())win.webContents.send(name,data)}
 const templates=require('./templates')
+const preambles=require('./preambles')
+ipcMain.handle('preambles',(_,values)=>preambles.settings(app.getPath('userData'),values))
 const formats=['tex','jl','txt','bib','sty','cls','md','toml','json','csv','log','py','js','html','css','yaml','yml','lua','sh']
 const filters=[{name:'テキスト',extensions:formats}]
 async function inside(relative){
@@ -47,7 +49,7 @@ async function open(action,relative){
   if(!Object.hasOwn(templates,relative))throw Error('テンプレートが見つかりません')
   const t=templates[relative]
   suggested=t.name
-  raw=t.text
+  raw=await preambles.create(app.getPath('userData'),relative)
  }else if(action!=='new'){
   if(action==='tree')file=await inside(relative)
   else{
@@ -154,7 +156,7 @@ app.whenReady().then(()=>{
  win.webContents.on('before-input-event',(e,k)=>{
   if(k.type!=='keyDown'||!k.meta||k.isComposing)return
   const key=k.key.toLowerCase()
-  if(['w','b','n','o'].includes(key)){e.preventDefault();send('shortcut',k.shift&&key==='o'?'folder':key)}
+  if(['w','b','n','o',','].includes(key)){e.preventDefault();send('shortcut',k.shift&&key==='o'?'folder':key)}
  })
  win.on('close',async e=>{
  if(closing)return

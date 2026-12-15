@@ -34,8 +34,19 @@ dialog button:focus-visible{outline:2px solid #76dfca}
 dialog code{width:60px;color:#84dbc9}
 dialog small{margin-left:auto;color:#afc4d5}
 dialog button[value=cancel]{background:transparent;width:auto;margin:10px 0 0 auto;padding:6px}
+#preferences{width:720px}
+#preferences p{color:#b3c7d7;line-height:1.6}
+#preferences .actions{display:flex;align-items:center;gap:8px}
+#preferences button{width:auto;padding:9px 13px;justify-content:center}
+#choices button{flex:1}
+#choices [aria-pressed=true]{color:#83edda;background:#24484b}
+#preamble{display:block;width:100%;height:clamp(140px,43vh,440px);resize:vertical;tab-size:2;border:1px solid #415568;border-radius:6px;background:#101922;color:#e2edf6;padding:14px;font:14px/1.65 Menlo,monospace;caret-color:#76dfca}
+#preferences button:hover{background:#365067}
+#preferences #apply{background:#76dfca;color:#10252a;font-weight:600}
+#cancelSettings{margin-left:auto}
+#warning{color:#ffb7a5;min-height:22px;padding-top:6px}
 </style>
-<header><strong><b>TS</b>Editor</strong><button id="toggle" title="サイドバー ⌘B">☰</button><button id="folder">フォルダを開く</button><button id="open">開く ⌘O</button><button id="new">＋ 新規</button><button id="save">保存 ⌘S</button><span id="path"></span></header>
+<header><strong><b>TS</b>Editor</strong><button id="toggle" title="サイドバー ⌘B">☰</button><button id="folder">フォルダを開く</button><button id="open">開く ⌘O</button><button id="new">＋ 新規</button><button id="save">保存 ⌘S</button><span id="path"></span><button id="settings" title="LaTeX プリアンブル（⌘,）">設定 ⌘,</button></header>
 <button id="error" hidden></button>
 <main><aside id="sidebar"><div class="tools"><span id="root">エクスプローラー</span><button id="refresh" title="再読み込み">↻</button></div>
 <input id="filter" type="search" placeholder="展開中のファイルを絞り込み" disabled>
@@ -50,4 +61,16 @@ dialog button[value=cancel]{background:transparent;width:auto;margin:10px 0 0 au
 <button value="text"><code>.txt</code>テキスト<small>空白</small></button>
 <button value="cancel">キャンセル　Esc</button>
 </form></dialog>
+<dialog id="preferences" aria-labelledby="prefTitle">
+<h2 id="prefTitle">LaTeX のプリアンブル</h2>
+<div class="actions" id="choices">
+<button data-key="japanese">日本語論文</button>
+<button data-key="english">英語論文</button>
+<button data-key="beamer">Beamer</button>
+</div>
+<p>新規作成する原稿に適用します。<code>\begin{document}</code> より前の部分を編集してください。</p>
+<textarea id="preamble" aria-label="プリアンブル" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
+<div id="warning" role="alert"></div>
+<div class="actions"><button id="restore">この種類を初期値に戻す</button><button id="cancelSettings">キャンセル</button><button id="apply">設定を保存</button></div>
+</dialog>
 <script src="workspace.js"></script></html>
