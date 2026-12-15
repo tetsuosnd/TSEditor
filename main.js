@@ -6,6 +6,7 @@ process.env.PATH=[path.join(home,'bin'),path.join(home,'.juliaup/bin'),'/opt/hom
 let win,root='',serial=0,closing=false
 const docs=new Map()
 const send=(name,data)=>{if(win&&!win.isDestroyed())win.webContents.send(name,data)}
+const templates=require('./templates')
 const formats=['tex','jl','txt','bib','sty','cls','md','toml','json','csv','log','py','js','html','css','yaml','yml','lua','sh']
 const filters=[{name:'テキスト',extensions:formats}]
 async function inside(relative){
@@ -26,7 +27,7 @@ ipcMain.handle('list',async(_,relative)=>{
  .map(e=>({name:e.name,dir:e.isDirectory()}))
  .sort((a,b)=>Number(b.dir)-Number(a.dir)||a.name.localeCompare(b.name,'ja',{numeric:true}))
 })
-function meta(d){return {id:d.id,file:d.file,dirty:d.dirty}}
+function meta(d){return {id:d.id,file:d.file,dirty:d.dirty,suggested:d.suggested}}
 function dirty(d,value){
  if(d.dirty!==value){d.dirty=value;send('meta',meta(d))}
 }
@@ -41,7 +42,13 @@ function listen(p,d,fn){
 }
 async function open(action,relative){
  let file='',raw=''
- if(action!=='new'){
+ let suggested=''
+ if(action==='template'){
+  if(!Object.hasOwn(templates,relative))throw Error('テンプレートが見つかりません')
+  const t=templates[relative]
+  suggested=t.name
+  raw=t.text
+ }else if(action!=='new'){
   if(action==='tree')file=await inside(relative)
   else{
    const r=await dialog.showOpenDialog(win,{properties:['openFile'],filters,defaultPath:root||undefined})
@@ -54,7 +61,7 @@ async function open(action,relative){
   raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await fs.readFile(file))
   if(raw.includes('\0'))throw Error('バイナリファイルです')
  }
- const d={id:++serial,file,snapshot:raw,end:raw.includes('\r\n')?'\r\n':'\n',bom:raw.startsWith('\ufeff')?'\ufeff':'',dirty:false}
+ const d={id:++serial,file,suggested,snapshot:file?raw:'',initial:raw,end:raw.includes('\r\n')?'\r\n':'\n',bom:raw.startsWith('\ufeff')?'\ufeff':'',dirty:!file&&!!raw}
  docs.set(d.id,d)
  return meta(d)
 }
@@ -62,8 +69,9 @@ ipcMain.handle('document',(_,action,relative)=>open(action,relative))
 ipcMain.on('ready',(_,id)=>{
  const d=docs.get(id)
  if(!d||d.vim)return
- const lines=d.snapshot.slice(d.bom.length).replaceAll('\r\n','\n').split('\n')
- update(d,'opened',{id,name:path.basename(d.file),lines})
+ const lines=d.initial.slice(d.bom.length).replaceAll('\r\n','\n').split('\n')
+ delete d.initial
+ update(d,'opened',{id,name:path.basename(d.file),suggested:d.suggested,lines})
  const p=d.vim=spawn('nvim',['--headless','-u','NONE','-i','NONE','-n','-S',path.join(__dirname,'bridge.lua')],{stdio:['pipe','pipe','ignore']})
  listen(p,d,s=>{
   if(!d.native)dirty(d,d.bom+s.lines.join(d.end)!==d.snapshot)
@@ -85,7 +93,7 @@ ipcMain.handle('save',async(_,id,lines,as)=>{
  try{
  let dest=d.file
  if(!dest||as){
- const r=await dialog.showSaveDialog(win,{defaultPath:dest||path.join(root||home,'untitled.txt'),filters})
+ const r=await dialog.showSaveDialog(win,{defaultPath:dest||path.join(root||home,d.suggested||'untitled.txt'),filters:d.suggested&&!dest?[{name:d.suggested,extensions:[path.extname(d.suggested).slice(1)]}]:filters})
  if(r.canceled)return
  dest=r.filePath
  try{dest=await fs.realpath(dest)}catch(e){if(e.code!=='ENOENT')throw e}
@@ -95,7 +103,7 @@ ipcMain.handle('save',async(_,id,lines,as)=>{
  const raw=d.bom+lines.join(d.end)
  await fs.writeFile(dest,raw,'utf8')
  if(d.file!==dest){d.lab?.kill();d.lab=null}
- d.file=dest;d.snapshot=raw;d.dirty=false
+ d.file=dest;d.suggested='';d.snapshot=raw;d.dirty=false
  send('meta',meta(d))
  if(!d.native)input(d.vim,{})
  return path.basename(dest)
@@ -111,7 +119,7 @@ function dispose(d){
 }
 async function discard(list){
  if(list.some(d=>d.writing))return false
- const names=list.filter(d=>d.dirty).map(d=>d.file||'名称未設定 '+d.id)
+ const names=list.filter(d=>d.dirty).map(d=>d.file||d.suggested||'名称未設定 '+d.id)
  return !names.length||(await dialog.showMessageBox(win,{message:'未保存の変更を破棄しますか？',detail:names.join('\n'),buttons:['キャンセル','破棄'],cancelId:0})).response===1
 }
 ipcMain.handle('closeTab',async(_,id)=>{

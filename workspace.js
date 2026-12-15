@@ -14,7 +14,7 @@ function drawTabs(){
  for(const d of tabs.values()){
   const tab=document.createElement('div')
   tab.className='tab'+(d===active?' active':'')
-  const label=d.file.split('/').pop()||'名称未設定 '+d.id
+  const label=d.file.split('/').pop()||(d.suggested?d.suggested+' · '+d.id:'名称未設定 '+d.id)
   tab.title=d.file||label
   tab.append(button((d.dirty?'●  ':'')+label,'label',()=>select(d)),button('×','close',()=>closeDoc(d)))
   el('tabs').append(tab)
@@ -66,7 +66,7 @@ window.onmessage=async e=>{
  const d=[...tabs.values()].find(t=>t.frame.contentWindow===e.source)
  if(!d)return
  const {method,args=[],request}=e.data
- if(method==='document')return openDoc(args[0])
+ if(method==='document')return args[0]==='new'?chooseTemplate():openDoc(args[0])
  if(method==='close')return closeDoc(d)
  if(!['ready','draft','input','save','build','run'].includes(method))return
  try{
@@ -117,7 +117,18 @@ el('filter').oninput=filter
 el('refresh').onclick=refresh
 el('toggle').onclick=()=>{el('sidebar').hidden=!el('sidebar').hidden;tell(active,{focus:true})}
 el('open').onclick=()=>openDoc('open')
-el('new').onclick=()=>openDoc('new')
+const picker=el('picker')
+function chooseTemplate(){
+ if(picker.open)return
+ picker.returnValue=''
+ picker.showModal()
+}
+picker.onclose=()=>{
+ const choice=picker.returnValue
+ if(choice&&choice!=='cancel')openDoc('template',choice)
+ else tell(active,{focus:true})
+}
+el('new').onclick=chooseTemplate
 el('save').onclick=()=>tell(active,{save:true})
-host.on('shortcut',k=>k==='w'?closeDoc(active):el(({o:'open',n:'new',b:'toggle',folder:'folder'})[k]).click())
+host.on('shortcut',k=>picker.open?undefined:k==='w'?closeDoc(active):el(({o:'open',n:'new',b:'toggle',folder:'folder'})[k]).click())
 openDoc('new')

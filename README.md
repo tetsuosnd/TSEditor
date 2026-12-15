@@ -1,4 +1,4 @@
-# TSEditor 0.2.0
+# TSEditor 0.3.0
 
 Mac向けの日本語対応エディタです。ElectronとNeovimを使用します。
 
@@ -17,6 +17,19 @@ npm run build:mac
 ```
 
 開発時は `npm start` で起動します。
+
+## テンプレートで新規作成
+
+「＋ 新規」または ⌘N で種類を選びます。Esc でキャンセルできます。起動時は従来どおり空白のテキストです。
+
+| 種類 | 初回保存時の候補 |
+| --- | --- |
+| LaTeX（日本語論文・英語論文） | main.tex |
+| LaTeX（Beamer、日本語・16:9） | slides.tex |
+| Julia（2セル） | main.jl |
+| テキスト | untitled.txt |
+
+LaTeX は初回保存時に組版を開始します。Julia は初回実行前に保存先を選びます。
 
 ## フォルダとタブ
 

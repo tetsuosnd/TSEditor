@@ -26,6 +26,14 @@ nav{overflow-x:auto;background:#101922;min-height:39px;scrollbar-width:thin}
 .label{max-width:230px}.close{font-size:16px;padding:3px 6px;color:#9fb8cb}
 #frames{flex:1;position:relative}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 [hidden]{display:none!important}#error{background:#702f35;padding:8px;white-space:normal}
+dialog{width:420px;max-width:94vw;padding:22px;color:#e4edf5;background:#192633;border:1px solid #466174;border-radius:12px;box-shadow:0 20px 60px #0006}
+dialog::backdrop{background:#040b13a8}
+dialog h2{margin:0 0 16px;font-size:17px}
+dialog button{display:flex;width:100%;align-items:center;text-align:left;padding:12px;margin:4px 0;background:#213343}
+dialog button:focus-visible{outline:2px solid #76dfca}
+dialog code{width:60px;color:#84dbc9}
+dialog small{margin-left:auto;color:#afc4d5}
+dialog button[value=cancel]{background:transparent;width:auto;margin:10px 0 0 auto;padding:6px}
 </style>
 <header><strong><b>TS</b>Editor</strong><button id="toggle" title="サイドバー ⌘B">☰</button><button id="folder">フォルダを開く</button><button id="open">開く ⌘O</button><button id="new">＋ 新規</button><button id="save">保存 ⌘S</button><span id="path"></span></header>
 <button id="error" hidden></button>
@@ -33,4 +41,13 @@ nav{overflow-x:auto;background:#101922;min-height:39px;scrollbar-width:thin}
 <input id="filter" type="search" placeholder="展開中のファイルを絞り込み" disabled>
 <div id="tree"><div class="hint">「フォルダを開く」で作業するフォルダを選んでください。<br>⌘⇧O</div></div></aside>
 <section><nav id="tabs"></nav><div id="frames"></div></section></main>
+<dialog id="picker" aria-labelledby="pickTitle"><form method="dialog">
+<h2 id="pickTitle">新規ファイル</h2>
+<button value="japanese" autofocus><code>.tex</code>LaTeX（日本語論文）<small>ltjsarticle</small></button>
+<button value="english"><code>.tex</code>LaTeX（英語論文）<small>article</small></button>
+<button value="beamer"><code>.tex</code>LaTeX（Beamer）<small>日本語・16:9</small></button>
+<button value="julia"><code>.jl</code>Julia<small>セル付き</small></button>
+<button value="text"><code>.txt</code>テキスト<small>空白</small></button>
+<button value="cancel">キャンセル　Esc</button>
+</form></dialog>
 <script src="workspace.js"></script></html>

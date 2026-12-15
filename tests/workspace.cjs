@@ -41,5 +41,24 @@ events.draft({},a.id,true)
 assert.equal(await events.closeTab({},a.id),false)
 allow=true
 assert(await events.closeTab({},a.id))
-console.log('workspace PASS')
+await assert.rejects(events.document({},'template','unknown'),/テンプレート/)
+for(const [key,t] of Object.entries(require('../templates'))){
+ const m=await events.document({},'template',key)
+ assert.equal(m.suggested,t.name)
+ assert.equal(m.dirty,!!t.text)
+ events.ready({},m.id)
+ await wait()
+ assert.equal(states.get(m.id).lines.join('\n'),t.text)
+ const file=path.join(root,key+'-'+t.name)
+ fake.dialog.showSaveDialog=async(_,opt)=>{
+  assert.equal(path.basename(opt.defaultPath),t.name)
+  assert.equal(opt.filters[0].extensions[0],path.extname(t.name).slice(1))
+  return {filePath:file}
+ }
+ await events.save({},m.id,states.get(m.id).lines,false)
+ assert.equal(fs.readFileSync(file,'utf8'),t.text)
+ assert.equal(metas.get(m.id).dirty,false)
+ await events.closeTab({},m.id)
+}
+console.log('workspace and templates PASS')
 })().finally(async()=>{allow=true;await events.close({preventDefault(){}});fs.rmSync(root,{recursive:true})})

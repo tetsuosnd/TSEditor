@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id),keys=$('keys'),cmd=$('cmd'),out=$('result'),ed=$('editor')
-let state,filename='',saved='',id,kind='',ime=false,pending=false
+let unsaved=false,state,filename='',saved='',id,kind='',ime=false,pending=false
 const showStatus=s=>$('status').textContent=s
 function error(e){showStatus(String(e));if(kind){out.textContent=String(e);$('flag').textContent='エラー'}}
 window.onunhandledrejection=e=>error(e.reason)
@@ -20,13 +20,14 @@ function configure(f){
  title()
 }
 api.on('opened',d=>{
- sequence=received=0;id=d.id;state=d;saved=d.lines.join('\n');configure(d.name)
+ sequence=received=0;id=d.id;state=d;unsaved=!d.name;saved=unsaved?'':d.lines.join('\n');configure(d.name||d.suggested||'')
  editing=false;ime=false;draft.hidden=true;ed.hidden=false
  state.cursor=[0,''];state.mode='n'
  showStatus('')
  if(!d.name)beginDraft(state)
  else keys.focus()
- if(kind==='tex')build()
+ if(kind==='tex'&&unsaved)out.textContent='⌘S で保存すると、PDF をここに表示します。'
+ else if(kind==='tex')build()
 })
 function selection(){
  const {anchor,cursor,lines,mode}=state
@@ -113,6 +114,7 @@ async function save(as=false){
  await sync()
  const lines=state.lines,f=await api.save(lines,as)
  if(!f)return
+ unsaved=false
  saved=lines.join('\n')
  if(filename!==f||as)configure(f)
  if(editing)updateDraft()
@@ -123,6 +125,7 @@ async function save(as=false){
 async function run(all){
  await sync()
  if(kind!=='jl')return save()
+ if(unsaved&&(!await save()||kind!=='jl'))return
  let {lines,cursor,anchor}=state
  if(!all&&editing&&draft.selectionStart!==draft.selectionEnd){
   lines=draft.value.slice(draft.selectionStart,draft.selectionEnd).split('\n')
@@ -148,7 +151,7 @@ api.on('output',d=>{
 for(const a of ['open','new'])$(a).onclick=async()=>{await sync();await api.document(a)}
 $('save').onclick=()=>save()
 $('go').onclick=()=>run(false)
-$('lab').onclick=()=>api.run('')
+$('lab').onclick=async()=>{if(!unsaved||await save()&&kind==='jl')api.run('')}
 document.querySelector('header').onmousedown=e=>e.preventDefault()
 ed.onmousedown=e=>{
  if(e.target===keys)return

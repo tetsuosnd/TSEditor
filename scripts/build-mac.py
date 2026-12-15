@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
     (resources / 'default_app.asar').unlink()
     app = resources / 'app'
     app.mkdir()
-    for name in ('package.json main.js preload.js frame.js ui.js workspace.js tex.js '
+    for name in ('package.json main.js preload.js frame.js ui.js workspace.js templates.js tex.js '
                  'workspace.html index.html bridge.lua lab.py').split():
         shutil.copy2(project / name, app / name)
     for name in ['LICENSE', 'LICENSES.chromium.html']:
