@@ -1,0 +1,15 @@
+{
+  "name": "tseditor",
+  "version": "0.2.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "./TSEditor.command",
+    "test": "node tests/ime.cjs && node tests/workspace.cjs",
+    "build:mac": "/usr/bin/python3 scripts/build-mac.py"
+  },
+  "devDependencies": {
+    "electron": "45.4.1"
+  },
+  "productName": "TSEditor",
+  "private": true
+}

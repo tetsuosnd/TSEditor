@@ -1,0 +1,36 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' file:; style-src 'self' 'unsafe-inline'">
+<title>TSEditor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:13px -apple-system,sans-serif;color:#e4edf5;background:#17212c;height:100vh;display:flex;flex-direction:column}
+header,nav,.tools,.tab,.entry{display:flex;align-items:center}
+header{background:#202e3b;padding:0 15px;height:50px;gap:8px;border-bottom:1px solid #344453}
+strong{font-size:16px;margin-right:12px}b,.dir{color:#76dfca}
+button,input{font:inherit;color:inherit;border:0;border-radius:5px;background:transparent;padding:6px 9px;cursor:pointer;white-space:nowrap}
+button:hover,.tab:hover{background:#2b3b4c}header button{border:1px solid #455563}
+main{display:flex;flex:1;min-height:0}aside{width:235px;min-width:165px;max-width:42%;resize:horizontal;background:#131d28;border-right:1px solid #354454;overflow:auto;display:flex;flex-direction:column}
+.tools{padding:10px 9px 7px 15px;gap:5px;color:#acbdca;font-size:12px}
+#root,#path,.entry,.label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#root{flex:1;font-weight:600}#path{margin-left:auto;color:#a5b9ca;font-size:12px;direction:rtl;text-align:left}
+#filter{margin:0 10px 10px;background:#1e2b38;border:1px solid #354554;cursor:text;min-width:0}
+#tree{overflow:auto;flex:1;padding-bottom:24px}
+.entry{display:block;width:100%;text-align:left;border-radius:0;padding:7px 8px}
+.entry.selected{background:#25404b;color:#94edd8}
+.icon{display:inline-block;min-width:32px;font:11px Menlo,monospace;color:#8ebee7}
+.dir .icon{color:inherit;font-size:14px;min-width:17px}
+.hint{color:#99adbe;line-height:1.7;padding:12px 15px}
+section{flex:1;min-width:0;display:flex;flex-direction:column}
+nav{overflow-x:auto;background:#101922;min-height:39px;scrollbar-width:thin}
+.tab{flex:none;gap:4px;padding:0 5px 0 8px;border-right:1px solid #364553;border-top:2px solid transparent;color:#a7b8c7;height:39px}
+.tab.active{border-color:#76dfca #364553 transparent;background:#1c2835;color:white}
+.label{max-width:230px}.close{font-size:16px;padding:3px 6px;color:#9fb8cb}
+#frames{flex:1;position:relative}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+[hidden]{display:none!important}#error{background:#702f35;padding:8px;white-space:normal}
+</style>
+<header><strong><b>TS</b>Editor</strong><button id="toggle" title="サイドバー ⌘B">☰</button><button id="folder">フォルダを開く</button><button id="open">開く ⌘O</button><button id="new">＋ 新規</button><button id="save">保存 ⌘S</button><span id="path"></span></header>
+<button id="error" hidden></button>
+<main><aside id="sidebar"><div class="tools"><span id="root">エクスプローラー</span><button id="refresh" title="再読み込み">↻</button></div>
+<input id="filter" type="search" placeholder="展開中のファイルを絞り込み" disabled>
+<div id="tree"><div class="hint">「フォルダを開く」で作業するフォルダを選んでください。<br>⌘⇧O</div></div></aside>
+<section><nav id="tabs"></nav><div id="frames"></div></section></main>
+<script src="workspace.js"></script></html>

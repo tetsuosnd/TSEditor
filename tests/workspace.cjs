@@ -1,0 +1,45 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),events={},path=require('node:path')
+const root=fs.mkdtempSync(require('node:os').tmpdir()+'/tse-test-')
+fs.mkdirSync(root+'/資料')
+fs.writeFileSync(root+'/資料/原稿.txt','\ufeff原稿\r\nabc')
+fs.writeFileSync(root+'/test.jl','1+1')
+fs.writeFileSync(root+'/ignore.png','ignored')
+const states=new Map(),metas=new Map()
+let allow=false
+const fake={app:{whenReady:()=>Promise.resolve(),quit:()=>{}},BrowserWindow:class{
+ webContents={on(){},setWindowOpenHandler(){},send(n,v){if(v.type==='state')states.set(v.id,v.data);if(n==='meta')metas.set(v.id,v)}}
+ on(n,f){events[n]=f}loadFile(){}isDestroyed(){return false}destroy(){}
+},dialog:{showOpenDialog:async()=>({filePaths:[root]}),showMessageBox:async()=>({response:Number(allow)})},ipcMain:{on(n,f){events[n]=f},handle(n,f){events[n]=f}}}
+const Module=require('node:module'),load=Module._load
+Module._load=function(n,...v){return n==='electron'?fake:load.call(this,n,...v)}
+require('../main')
+const wait=()=>new Promise(r=>setTimeout(r,160))
+;(async()=>{
+await wait()
+assert.equal(await events.folder({}),fs.realpathSync(root))
+assert.deepEqual((await events.list({},'')).map(e=>e.name),['資料','test.jl'])
+await assert.rejects(events.list({},'..'),/範囲外/)
+const open=f=>events.document({},'tree',f)
+const a=await open('資料/原稿.txt'),b=await open('test.jl')
+assert.equal((await open('資料/原稿.txt')).id,a.id)
+events.ready({},a.id);events.ready({},b.id)
+await wait()
+assert.deepEqual(states.get(a.id).lines,['原稿','abc'])
+events.input({},a.id,{key:'A日本語<Esc>'})
+events.input({},b.id,{key:'A+2<Esc>'})
+await wait()
+assert.equal(states.get(a.id).lines[0],'原稿日本語')
+assert.equal(states.get(b.id).lines[0],'1+1+2')
+assert.equal(await events.closeTab({},b.id),false)
+await events.save({},a.id,states.get(a.id).lines,false)
+assert.equal(fs.readFileSync(root+'/資料/原稿.txt','utf8'),'\ufeff原稿日本語\r\nabc')
+assert.equal(fs.readFileSync(root+'/test.jl','utf8'),'1+1')
+assert(metas.get(b.id).dirty)
+fs.appendFileSync(root+'/資料/原稿.txt','X')
+await assert.rejects(events.save({},a.id,states.get(a.id).lines,false),/外部/)
+events.draft({},a.id,true)
+assert.equal(await events.closeTab({},a.id),false)
+allow=true
+assert(await events.closeTab({},a.id))
+console.log('workspace PASS')
+})().finally(async()=>{allow=true;await events.close({preventDefault(){}});fs.rmSync(root,{recursive:true})})

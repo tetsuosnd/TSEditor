@@ -1,0 +1,14 @@
+.runtime
+node_modules/
+work/
+nvim.log
+__pycache__/
+examples/*.aux
+examples/*.log
+examples/*.pdf
+examples/*.fls
+examples/*.fdb_latexmk
+
+.DS_Store
+dist/
+*.app/
