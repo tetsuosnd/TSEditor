@@ -177,8 +177,14 @@ struct Pane: View {
           .foregroundStyle(.secondary)
         Spacer()
         if doc.ext == "tex" {
+          Button("PDFへ") { doc.sync() }.help("原稿と PDF の双方で ⌘クリックして移動")
           Button("組版 ⌘↩") { doc.save() }
         } else if doc.ext == "jl" {
+          if let p = doc.localProcess {
+            Button("停止") { if p.isRunning { p.terminate() } }
+          } else {
+            Button("単体実行") { doc.runLocal() }.help("毎回新しい Julia で選択範囲または全文を実行")
+          }
           Button("JupyterLab") { doc.execute(browser: true) }
           Button("セル実行 ⇧↩") { doc.execute() }
         }
@@ -196,7 +202,7 @@ struct Pane: View {
         if doc.showResult && ["tex", "jl"].contains(doc.ext) {
           Group {
             if doc.ext == "tex", doc.output.isEmpty, let pdf = doc.pdf {
-              Preview(pdf: pdf)
+              Preview(pdf: pdf, doc: doc, hit: doc.syncTarget)
             } else if doc.output.isEmpty && doc.image == nil {
               ContentUnavailableView(
                 doc.ext == "tex" ? "PDF プレビュー" : "Julia",
@@ -401,6 +407,12 @@ final class Delegate: NSObject, NSApplicationDelegate {
           Button("設定…") { ws.sheet = "settings" }.keyboardShortcut(",")
         }
         CommandMenu("実行") {
+          Button("Julia 単体で実行") { ws.current?.runLocal() }.keyboardShortcut(
+            .return, modifiers: [.option, .command])
+          Button("PDF の対応箇所へ") { ws.current?.sync() }.keyboardShortcut(
+            "j", modifiers: [.command, .shift])
+          Button("コード補完") { _ = ws.current?.editor.offerCompletion() }.keyboardShortcut(
+            " ", modifiers: [.option, .control])
           Button("組版・全文実行") { ws.current?.execute(all: true) }.keyboardShortcut(.return)
           Button("サイドバー切り替え") { ws.sidebar.toggle() }.keyboardShortcut("b")
         }

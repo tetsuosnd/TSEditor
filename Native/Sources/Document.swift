@@ -16,6 +16,7 @@ final class Document: ObservableObject, Identifiable {
   }
   @Published var status = ""
   @Published var location = ""
+  @Published var syncTarget: SyncTeX.Hit?
   @Published var pdf: PDFDocument?
   @Published var output = ""
   @Published var image: NSImage?
@@ -25,6 +26,7 @@ final class Document: ObservableObject, Identifiable {
   var ext: String { (name as NSString).pathExtension.lowercased() }
   var source: Source
   var vim: Worker?
+  @Published var localProcess: Process?
   var lab: Worker?
   var building = false, pending = false
   let editor = CodeView(frame: .zero)
@@ -112,6 +114,7 @@ final class Document: ObservableObject, Identifiable {
         if self.url == file {
           switch result {
           case .success(let data):
+            self.syncTarget = nil
             self.pdf = PDFDocument(data: data)
             self.status = "PDF　\(self.pdf?.pageCount ?? 0) ページ"
           case .failure(let error):
@@ -132,6 +135,7 @@ final class Document: ObservableObject, Identifiable {
       save()
       return
     }
+    guard localProcess == nil else { return }
     if url == nil && !save() { return }
     guard let file = url, ext == "jl" else { return }
     let code =
@@ -148,6 +152,9 @@ final class Document: ObservableObject, Identifiable {
         let python =
           ProcessInfo.processInfo.environment["TSE_PYTHON"] ?? NSHomeDirectory()
           + "/.venvs/jupyter/bin/python"
+        guard FileManager.default.isExecutableFile(atPath: python) else {
+          throw Issue("JupyterLab 用 Python がありません。TSE_PYTHON を確認してください。")
+        }
         let script = Bundle.main.path(forResource: "lab", ofType: "py")!
         lab = try Worker(
           [python, script, file.lastPathComponent], folder: file.deletingLastPathComponent(),
@@ -174,6 +181,11 @@ final class Document: ObservableObject, Identifiable {
             guard let self, self.url == file else { return }
             self.lab = nil
             self.status = "JupyterLab 終了"
+            if log.contains("PermissionError")
+              && (log.contains("bind") || log.contains("Operation not permitted"))
+            {
+              self.output += "\nJupyterLab がローカルポートを開けませんでした。「単体実行」で別プロセスの Julia を使えます。\n"
+            }
             self.output += "\n" + log
           })
         if browser { return }
@@ -208,7 +220,77 @@ final class Document: ObservableObject, Identifiable {
     } catch { status = error.localizedDescription }
   }
   func stop() {
+    if localProcess?.isRunning == true { localProcess?.terminate() }
     vim?.stop()
     lab?.stop()
+  }
+}
+
+extension Document {
+  func sync(_ hit: SyncTeX.Hit? = nil) {
+    guard let file = url, ext == "tex", let pdf, !building, !dirty, output.isEmpty else {
+      status = "保存して組版が完了してから同期してください。"
+      return
+    }
+    let row = Source.cursor(editor.string, editor.selectedRange().location).0 + 1
+    if hit == nil { showResult = true }
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      do {
+        let line = try hit.map { try SyncTeX.reverse(file, hit: $0) }
+        let destination = line == nil ? try SyncTeX.forward(file, line: row) : nil
+        DispatchQueue.main.async {
+          guard let self, self.url == file, self.pdf === pdf, !self.dirty, !self.building else {
+            return
+          }
+          if let destination {
+            self.syncTarget = destination
+            self.status = "PDF　\(destination.page) ページ"
+          } else if let line {
+            let lines = self.editor.string.components(separatedBy: "\n")
+            guard line <= lines.count else { return }
+            let pos = lines.prefix(line - 1).reduce(0) { $0 + $1.utf16.count + 1 }
+            let r = NSRange(location: pos, length: 0)
+            self.editor.setSelectedRange(r)
+            self.editor.scrollRangeToVisible(r)
+            self.editor.showFindIndicator(for: (self.editor.string as NSString).lineRange(for: r))
+            if self.mode != "INSERT" { self.vim?.send(["key": "<Esc>\(line)G0"]) }
+            self.focus()
+            self.status = "原稿　\(line) 行"
+          }
+        }
+      } catch { DispatchQueue.main.async { self?.status = error.localizedDescription } }
+    }
+  }
+}
+
+extension Document {
+  func runLocal() {
+    guard ext == "jl", localProcess == nil else { return }
+    let selection = editor.selectedRange()
+    let code =
+      selection.length > 0 ? (editor.string as NSString).substring(with: selection) : editor.string
+    guard !code.isEmpty else { return }
+    let process = Process()
+    let file = url
+    localProcess = process
+    showResult = true
+    image = nil
+    output = "Julia を起動しています…"
+    status = "Julia 単体実行中"
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = Result { try localJulia(code, file: file, process: process) }
+      DispatchQueue.main.async {
+        guard let self, self.localProcess === process else { return }
+        self.localProcess = nil
+        switch result {
+        case .success(let text):
+          self.output = text.isEmpty ? "実行完了" : text
+          self.status = "Julia 実行完了"
+        case .failure(let e):
+          self.output = e.localizedDescription
+          self.status = "Julia 実行エラー"
+        }
+      }
+    }
   }
 }

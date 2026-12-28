@@ -84,3 +84,32 @@ struct Template: Decodable {
     return [:]
   }
 }
+
+enum Completion {
+  static let latex =
+    #"begin end documentclass usepackage title author date maketitle section subsection subsubsection chapter paragraph textbf textit emph item includegraphics caption label ref eqref cite bibliography bibliographystyle newcommand renewcommand input include frac sqrt sum prod int infty partial nabla alpha beta gamma delta theta lambda mu nu pi sigma omega mathrm mathbf mathcal mathbb left right equation align footnote tableofcontents frametitle pause"#
+    .split(separator: " ").map { "\\" + String($0) }
+  static let julia =
+    "using import function end for while if elseif else begin return struct mutable module export let const println print display length size eachindex collect range enumerate filter map reduce push! append! zeros ones similar matrix rand randn mean sum maximum minimum plot plot! scatter include"
+    .split(separator: " ").map(String.init)
+  static func choices(_ text: String, at offset: Int, ext: String) -> (NSRange, [String])? {
+    guard ["jl", "tex"].contains(ext), offset > 0 else { return nil }
+    let ns = text as NSString
+    let pattern = ext == "tex" ? #"\\[a-zA-Z]*$"# : #"[\p{L}_][\p{L}\p{N}_!]*$"#
+    let start = max(0, offset - 128)
+    let range = ns.range(
+      of: pattern, options: .regularExpression,
+      range: NSRange(location: start, length: offset - start))
+    guard range.location != NSNotFound, NSMaxRange(range) == offset else { return nil }
+    let prefix = ns.substring(with: range)
+    var names = Set(ext == "tex" ? latex : julia)
+    if let re = try? NSRegularExpression(pattern: pattern.dropLast().description) {
+      re.enumerateMatches(in: text, range: NSRange(location: 0, length: min(500000, ns.length))) {
+        m, _, _ in
+        if let m { names.insert(ns.substring(with: m.range)) }
+      }
+    }
+    let items = names.filter { $0.hasPrefix(prefix) && $0 != prefix }.sorted()
+    return items.isEmpty ? nil : (range, Array(items.prefix(25)))
+  }
+}
