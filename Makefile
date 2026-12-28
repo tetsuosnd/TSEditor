@@ -1,7 +1,7 @@
 INSTALL_DIR ?= $(HOME)/Applications
 export INSTALL_DIR
 
-.PHONY: build install test test-kernel
+.PHONY: build install test test-kernel test-markdown
 build:
 	./build.command
 
@@ -10,6 +10,13 @@ test:
 
 test-kernel:
 	"$${TSE_PYTHON:-$$HOME/.venvs/jupyter/bin/python}" Tests/test_kernel.py
+
+test-markdown:
+	@mkdir -p build/modules
+	@ditto Resources/Markdown build/Markdown
+	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
+	  -D MARKDOWN_TESTS -module-cache-path build/modules Sources/*.swift Tests/MarkdownTests.swift -o build/markdown-tests
+	build/markdown-tests
 
 install: build
 	@set -eu; \

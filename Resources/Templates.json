@@ -19,6 +19,10 @@
     "name": "untitled.txt",
     "text": ""
   },
+  "markdown": {
+    "name": "untitled.md",
+    "text": "# タイトル\n\n"
+  },
   "notebook": {
     "name": "untitled.ipynb",
     "text": ""

@@ -21,6 +21,9 @@ final class Document: ObservableObject, Identifiable {
   @Published var output = ""
   @Published var image: NSImage?
   @Published var showResult = true
+  @Published var markdownLayout = MarkdownLayout.split
+  @Published private(set) var markdownText = ""
+  var isMarkdown: Bool { MarkdownFile.supports(ext) }
   var suggested: String
   var name: String { url?.lastPathComponent ?? suggested }
   var ext: String { (name as NSString).pathExtension.lowercased() }
@@ -63,6 +66,7 @@ final class Document: ObservableObject, Identifiable {
       }
     } else {
       dirty = !editor.string.utf8.elementsEqual(source.text.utf8)
+      if isMarkdown { markdownText = editor.string }
     }
     editor.colorize()
     position()
@@ -332,7 +336,10 @@ extension Document {
 }
 
 extension Document {
-  var syntax: String { notebook == nil ? ext : (notebook?.type == "code" ? "jl" : "md") }
+  var syntax: String {
+    guard let notebook else { return isMarkdown ? "md" : ext }
+    return notebook.type == "code" ? "jl" : (notebook.type == "markdown" ? "md" : "txt")
+  }
   func changeCell(_ mutate: (inout Notebook) -> Void) {
     guard var book = notebook, !editor.hasMarkedText() else { return }
     book.setText(editor.string)

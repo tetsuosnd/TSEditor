@@ -101,7 +101,16 @@ final class CodeView: NSTextView {
     guard !hasMarkedText(), let layout = layoutManager, let owner else { return }
     let full = NSRange(location: 0, length: (string as NSString).length)
     layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
-    guard ["tex", "jl"].contains(owner.syntax), full.length < 500000 else { return }
+    guard full.length < 500000 else { return }
+    if owner.syntax == "md" {
+      for (pattern, color) in Self.markdownColors {
+        for match in pattern.matches(in: string, range: full) {
+          layout.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: match.range)
+        }
+      }
+      return
+    }
+    guard ["tex", "jl"].contains(owner.syntax) else { return }
     let pattern =
       owner.ext == "tex"
       ? #"%[^\n]*|\\[a-zA-Z]+|[{}$]"#
@@ -271,6 +280,31 @@ struct Preview: NSViewRepresentable {
 }
 
 extension CodeView {
+  private static let markdownColors: [(NSRegularExpression, NSColor)] = [
+    (#"(?m)^ {0,3}#{1,6}(?:[ \t].*|$)"#, NSColor.systemBlue),
+    (#"(?m)^ {0,3}(?:>|(?:[-*+]|\d+[.)])[ \t]+)"#, .systemPurple),
+    (#"\*\*[^*\n]+\*\*|__[^_\n]+__"#, .systemPurple),
+    (#"!?\[[^\]\n]*\]\([^\n)]*\)"#, .systemTeal),
+    (#"\$\$?[^$\n]+\$\$?"#, .systemOrange),
+    (#"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[ \t]*$|\z)|`[^`\n]+`"#, .systemGreen)
+  ].map { (try! NSRegularExpression(pattern: $0.0), $0.1) }
+
+  func markdown(_ prefix: String, _ placeholder: String, _ suffix: String, startLine: Bool = false) {
+    guard let owner, owner.syntax == "md", owner.mode == "INSERT", !hasMarkedText() else { return }
+    let text = string as NSString
+    var range = selectedRange()
+    if startLine {
+      range = text.lineRange(for: range)
+      if range.length > 0, text.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
+    }
+    let value = range.length == 0 ? placeholder : text.substring(with: range)
+    let body = startLine ? value.replacingOccurrences(of: #"\n(?!\z)"#, with: "\n" + prefix,
+      options: .regularExpression) : value
+    owner.focus()
+    insertText(prefix + body + suffix, replacementRange: range)
+    setSelectedRange(NSRange(location: range.location + prefix.utf16.count, length: body.utf16.count))
+  }
+
   func drawNumbers(_ dirty: NSRect) {
     guard dirty.minX < 54, let layout = layoutManager, let container = textContainer else { return }
     let ns = string as NSString

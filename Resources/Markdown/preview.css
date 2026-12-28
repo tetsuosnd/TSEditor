@@ -1,0 +1,54 @@
+:root {
+  color-scheme: light dark;
+  --ink: #232a33;
+  --soft: #576471;
+  --accent: #1664a7;
+  --line: #d9dfe5;
+  --wash: #f3f6f9;
+  background: #fff;
+  color: var(--ink);
+  font: 16px/1.8 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e3e6eb;
+    --soft: #a7b1be;
+    --accent: #79bcff;
+    --line: #43464b;
+    --wash: #292c30;
+    background: #1e1e1e;
+  }
+}
+body { margin: 0; }
+main { max-width: 48rem; margin: 0 auto; padding: clamp(16px, 5vw, 46px) clamp(16px, 6vw, 58px) 4em; }
+main.compact { font-size: 0.94rem; padding: 4px 12px 16px; max-width: none; }
+main > :first-child, li > :first-child, blockquote > :first-child { margin-top: 0; }
+main > :last-child, li > :last-child, blockquote > :last-child { margin-bottom: 0; }
+p, pre, ul, ol, blockquote, table { margin: 0 0 1.1em; }
+h1, h2, h3, h4, h5, h6 { font-weight: 650; line-height: 1.45; margin: 1.55em 0 0.6em; }
+h1 { font-size: 1.85em; letter-spacing: -0.02em; }
+h2 { font-size: 1.4em; }
+h1, h2 { padding-bottom: .28em; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.15em; }
+h4, h5, h6 { font-size: 1em; }
+h5, h6, .missing, .empty { color: var(--soft); }
+a { color: var(--accent); text-underline-offset: 3px; }
+hr { border: 0; height: 1px; margin: 2em 0; background: var(--line); }
+ul, ol { padding-left: 1.7em; }
+li + li { margin-top: .25em; }
+li :is(ol,ul) { margin: .3em 0; }
+li::marker { color: var(--soft); }
+blockquote { color: var(--soft); border-left: 3px solid var(--accent); padding: .1em 1em; }
+code, pre { font-family: ui-monospace, Menlo, monospace; font-size: .89em; }
+code { background: var(--wash); padding: .14em .34em; border-radius: 4px; }
+pre { background: var(--wash); padding: 1em 1.2em; border-radius: 8px; overflow-x: auto; line-height: 1.6; }
+pre code { background: none; font-size: inherit; padding: 0; }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: .95em; }
+th, td { padding: .42em .85em; border: 1px solid var(--line); overflow-wrap: normal; }
+th { background: var(--wash); }
+img { max-width: 100%; height: auto; }
+.missing { font-size: .9em; }
+.katex-display { padding: .3em 0; overflow-x: auto; overflow-y: hidden; }
+.katex { font-size: 1.1em; overflow-wrap: normal; }

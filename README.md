@@ -4,9 +4,9 @@
 
 # TSEditor
 
-日本語で論文を書き、数式の組版を確認しながら Julia で計算するための macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
+LaTeX の論文や Markdown の研究メモを書き、プレビューを確認しながら Julia で計算できる macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
 
-**macOS 14 以降 · SwiftUI / AppKit / PDFKit · v1.2**
+**macOS 14 以降 · SwiftUI / AppKit / PDFKit / WebKit · v1.3**
 
 `main` は Mac ネイティブ版です。以前の [Electron 版（0.4）](https://github.com/tetsuosnd/TSEditor/tree/electron-legacy) は別ブランチに保存しています。
 
@@ -37,9 +37,23 @@ Apple Silicon では `make install` で Release ビルドと署名確認を行�
 
 ## まず試す
 
+### Markdown を書く・読む
+
+⌘N で「Markdown」を選ぶか、⌘O で [サンプルの計算メモ](examples/Markdown.md) を開きます。`.md` と `.markdown` に対応しています。
+
+1. 上部の「原文」「分割」「プレビュー」で表示を切り替えます。最初は左に原文、右にプレビューが並び、保存前の編集も反映されます。
+2. INSERT モードで文字を選択し、「書式」から太字、斜体、コード、リンク、数式を付けられます。見出し、箇条書き、引用は行単位で適用します。
+3. 数式は文中なら `$...$` または `\(...\)`、独立した行なら `$$...$$` または `\[...\]` で囲みます。Julia Notebook の Markdown セルでも同じ記法を使えます。
+
+描画には同梱の markdown-it と KaTeX を使い、オフラインで動作します。数式は KaTeX の対応範囲で表示します。TeX 原稿のプリアンブルは適用されません。
+
+保存した文書と同じフォルダかその下にある画像は、`![説明](figures/plot.png)` のように相対パスで指定できます。1 枚 24 MiB 以下の PNG、JPEG、GIF、WebP、AVIF に対応します。相対リンク先の Markdown 文書も同じ範囲で開けます。
+
+外部画像は自動取得せず、HTTP・HTTPS リンクはクリックするとブラウザで開きます。原稿内の HTML は文字として表示し、スクリプトは実行しません。
+
 ### 日本語の論文を書く
 
-1. ⌘N で「日本語論文」を選びます。英語論文、Beamer、Julia、Julia Notebook、テキストも選べます。
+1. ⌘N で「日本語論文」を選びます。英語論文、Beamer、Julia、Julia Notebook、Markdown、テキストも選べます。
 2. タイトルと本文を編集し、⌘S で `main.tex` として保存します。原稿と同じフォルダに PDF が生成され、右側に表示されます。
 3. 組版が終わったら原稿または PDF を ⌘クリックして、もう一方の対応箇所に移動します。対応位置は近似です。
 
@@ -99,7 +113,7 @@ UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で�
 | 場所 | 内容 |
 | --- | --- |
 | [Sources](Sources) | SwiftUI の画面、NSTextView の編集処理、PDFKit と外部ツールの連携 |
-| [Resources](Resources) | 原稿テンプレート、Neovim、Notebook、JupyterLab の連携スクリプト |
+| [Resources](Resources) | 原稿テンプレート、Markdown プレビュー、Neovim、Notebook、JupyterLab の連携スクリプト |
 | [Assets](Assets) | macOS アプリアイコンと README 用画像 |
 | [Tests](Tests) | 保存・組版・実行のテスト |
 
@@ -108,4 +122,5 @@ UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で�
 リポジトリ直下で実行します。
 
 - `make test` で日本語の保存、外部変更の検出、補完、組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行、Notebook の編集と再読込を検証します。
+- `make test-markdown` で、画面を開かずに WebKit の描画、3 種類の表示、リアルタイム更新、書式、保存と再読込、Notebook のプレビューを検証します。
 - `make test-kernel` で Notebook のセル間の変数共有、日本語出力、エラー後の再実行、PNG の内容を検証します。通常の起動と、ローカル通信の拒否を模擬した起動を試します。実際に使用したカーネル名が表示されます。ブラウザを使う JupyterLab 連携は別途確認してください。

@@ -7,7 +7,7 @@ struct Entry: Identifiable {
   let folder: Bool
   static func list(_ dir: URL) throws -> [Entry] {
     let allowed =
-      "tex jl ipynb txt bib sty cls md toml json csv log py js html css yaml yml lua sh swift"
+      "tex jl ipynb txt bib sty cls md markdown toml json csv log py js html css yaml yml lua sh swift"
       .split(separator: " ").map(String.init)
     return try FileManager.default.contentsOfDirectory(
       at: dir,
@@ -177,7 +177,14 @@ struct Pane: View {
         Text(doc.url?.deletingLastPathComponent().path ?? "未保存").lineLimit(1).truncationMode(.head)
           .foregroundStyle(.secondary)
         Spacer()
-        if doc.ext == "tex" {
+        if doc.isMarkdown {
+          if doc.markdownLayout != .preview { MarkdownMenu(doc: doc) }
+          Picker("表示", selection: $doc.markdownLayout) {
+            ForEach(MarkdownLayout.allCases, id: \.self) { layout in
+              Text(layout.rawValue).tag(layout)
+            }
+          }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        } else if doc.ext == "tex" {
           Button("PDFへ") { doc.sync() }.help("原稿と PDF の双方で ⌘クリックして移動")
           Button("組版 ⌘↩") { doc.save() }
         } else if doc.ext == "jl" {
@@ -199,8 +206,13 @@ struct Pane: View {
       }.controlSize(.small).padding(9)
       Divider()
       HSplitView {
-        TextPane(doc: doc).frame(minWidth: 310, maxWidth: .infinity, maxHeight: .infinity)
-        if doc.showResult && ["tex", "jl"].contains(doc.ext) {
+        if !doc.isMarkdown || doc.markdownLayout != .preview {
+          TextPane(doc: doc).frame(minWidth: 310, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        if doc.isMarkdown && doc.markdownLayout != .source {
+          MarkdownPreview(text: doc.markdownText, file: doc.url, openDocument: Workspace.shared.open)
+            .id(doc.url).frame(minWidth: 240, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+        } else if doc.showResult && ["tex", "jl"].contains(doc.ext) {
           Group {
             if doc.ext == "tex", doc.output.isEmpty, let pdf = doc.pdf {
               Preview(pdf: pdf, doc: doc, hit: doc.syncTarget)
@@ -222,7 +234,8 @@ struct Pane: View {
       }
       Divider()
       HStack {
-        Text(doc.mode).bold().foregroundStyle(Color.accentColor)
+        Text(doc.isMarkdown && doc.markdownLayout == .preview ? "PREVIEW" : doc.mode)
+          .bold().foregroundStyle(Color.accentColor)
         Text(doc.status).lineLimit(1)
         Spacer()
         Text(doc.location)
@@ -388,7 +401,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
     urls.forEach { Workspace.shared.open($0) }
   }
 }
-@main struct TSEditorApp: App {
+#if !MARKDOWN_TESTS
+@main
+#endif
+struct TSEditorApp: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
   @StateObject var ws = Workspace.shared
   var body: some Scene {
@@ -514,27 +530,27 @@ struct NotebookPane: View {
               HStack {
                 Text(book.type == "markdown" ? "Markdown プレビュー" : "出力").font(.caption.bold())
                 Spacer()
-                if !book.outputs.isEmpty {
+                if book.type == "markdown" {
+                  MarkdownMenu(doc: doc)
+                } else if !book.outputs.isEmpty {
                   Button("出力を消去") {
                     doc.notebook?.update(book.index, outputs: [], count: NSNull())
                     doc.dirty = true
                   }.disabled(doc.busy).controlSize(.small)
                 }
               }
-              ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                  if !doc.output.isEmpty { Text(doc.output).foregroundStyle(.red) }
-                  if book.type == "markdown" {
-                    Text(
-                      (try? AttributedString(
-                        markdown: book.text,
-                        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-                        ?? AttributedString(book.text))
-                  }
-                  ForEach(book.outputs.indices, id: \.self) { i in
-                    CellResult(item: book.outputs[i])
-                  }
-                }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+              if !doc.output.isEmpty { Text(doc.output).foregroundStyle(.red).textSelection(.enabled) }
+              if book.type == "markdown" {
+                MarkdownPreview(text: book.text, file: doc.url, compact: true,
+                  openDocument: Workspace.shared.open).id(doc.url).id(book.index)
+              } else {
+                ScrollView {
+                  VStack(alignment: .leading, spacing: 6) {
+                    ForEach(book.outputs.indices, id: \.self) { i in
+                      CellResult(item: book.outputs[i])
+                    }
+                  }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
               }
             }.padding(10).frame(minHeight: 85, idealHeight: 155)
           }
@@ -571,5 +587,26 @@ struct CellResult: View {
       )
       .font(.system(.body, design: .monospaced)).foregroundColor(trace == nil ? .primary : .red)
     }
+  }
+}
+
+struct MarkdownMenu: View {
+  @ObservedObject var doc: Document
+
+  var body: some View {
+    Menu("書式") {
+      Button("見出し") { doc.editor.markdown("## ", "見出し", "", startLine: true) }
+      Button("箇条書き") { doc.editor.markdown("- ", "項目", "", startLine: true) }
+      Button("引用") { doc.editor.markdown("> ", "引用", "", startLine: true) }
+      Divider()
+      Button("太字") { doc.editor.markdown("**", "太字", "**") }
+      Button("斜体") { doc.editor.markdown("*", "斜体", "*") }
+      Button("コード") { doc.editor.markdown("`", "コード", "`") }
+      Button("リンク") { doc.editor.markdown("[", "リンク名", "](https://)") }
+      Button("数式") { doc.editor.markdown("$", "x", "$") }
+    }
+    .fixedSize()
+    .controlSize(.small)
+    .disabled(doc.mode != "INSERT" || doc.editor.hasMarkedText())
   }
 }
