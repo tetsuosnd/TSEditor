@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
     contents = bundle / 'Contents'
     resources = contents / 'Resources'
     (resources / 'default_app.asar').unlink()
+    shutil.copyfile(project / 'Assets/AppIcon.icns', resources / 'AppIcon.icns')
     app = resources / 'app'
     app.mkdir()
     for name in ('package.json main.js preload.js frame.js ui.js workspace.js templates.js preambles.js tex.js '
@@ -32,7 +33,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
     plist = contents / 'Info.plist'
     info = plistlib.loads(plist.read_bytes())
     info.pop('ElectronAsarIntegrity',None)
-    info.update(CFBundleDisplayName='TSEditor', CFBundleName='TSEditor',
+    info.update(CFBundleIconFile='AppIcon.icns', CFBundleDisplayName='TSEditor', CFBundleName='TSEditor',
                 CFBundleIdentifier='com.tetsuosnd.tseditor', CFBundleExecutable='TSEditor',
                 CFBundleShortVersionString=pkg['version'], CFBundleVersion=pkg['version'])
     plist.write_bytes(plistlib.dumps(info))
