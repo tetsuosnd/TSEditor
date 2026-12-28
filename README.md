@@ -1,67 +1,99 @@
-# TSEditor 0.4.0
+<p align="center">
+  <img src="Assets/TSEditor.png" width="128" height="128" alt="TSEditor">
+</p>
 
-Mac向けの日本語対応エディタです。ElectronとNeovimを使用します。
+# TSEditor
 
-## デスクトップ版
+日本語で論文を書き、数式の組版を確認しながら Julia で計算するための macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
 
-Finderから `dist/TSEditor.app` を開きます。アプリ単体をアプリケーションフォルダにコピーできます。Electronを同梱し、開発用のローカル署名を使用します。Appleの公証は受けていません。Neovim、TeX、JupyterLabなどの外部ツールは下記の環境を参照してください。
+**Mac ネイティブ版を使う場合は [native-macos ブランチ](https://github.com/tetsuosnd/TSEditor/tree/native-macos) を選んでください。** 既定の `main` には Electron 版が入っています。
 
-## 開発とビルド
+| 版 | ソース | 主な機能 |
+| --- | --- | --- |
+| Native 1.1 | [native-macos / Native](https://github.com/tetsuosnd/TSEditor/tree/native-macos/Native) | SwiftUI・AppKit・PDFKit、SyncTeX、コード補完、Julia 単体実行 |
+| Electron 0.4 | [main](https://github.com/tetsuosnd/TSEditor/tree/main) | ファイルツリー、タブ編集、LaTeX プレビュー、JupyterLab 連携 |
 
-macOSでNode.js、npm、Xcode Command Line Tools、Neovimを用意します。
+## ネイティブ版を起動する
+
+macOS 14 以降と Xcode を使います。次のコマンドは新しく取得する場合の手順です。
+
+```sh
+git clone --branch native-macos https://github.com/tetsuosnd/TSEditor.git
+cd TSEditor
+open Native/TSEditor.xcodeproj
+```
+
+Xcode で実行先を **My Mac** にして ⌘R を押します。Apple Silicon でアプリをビルドする場合は、リポジトリ直下で次を実行します。
+
+```sh
+./Native/build.command
+open Native/build/Build/Products/Release/TSEditor.app
+```
+
+ビルドしたアプリはローカル署名版です。以下の外部ツールは使う機能に合わせて用意してください。
+
+| 機能 | 必要な環境 |
+| --- | --- |
+| Vim 操作 | Neovim（`nvim`） |
+| LaTeX の組版と同期 | `latexmk`、`lualatex`、`synctex`。日本語には LuaTeX-ja、スライドには Beamer |
+| Julia 単体実行 | `julia` |
+| JupyterLab 連携 | Julia、IJulia カーネル、JupyterLab と `jupyter_client` が入った Python 環境 |
+
+## まず試す
+
+### 日本語の論文を書く
+
+1. ⌘N で「日本語論文」を選びます。英語論文、Beamer、Julia、テキストも選べます。
+2. タイトルと本文を編集し、⌘S で `main.tex` として保存します。原稿と同じフォルダに PDF が生成され、右側に表示されます。
+3. 組版が終わったら原稿または PDF を ⌘クリックして、もう一方の対応箇所に移動します。対応位置は近似です。
+
+⌘, でテンプレートごとのプリアンブルを設定できます。変更は次に作成する原稿から適用されます。
+
+> [!NOTE]
+> [日本語のサンプル原稿](examples/日本語.tex) も使えます。TeX ファイルは開いた時と保存時に自動で組版するため、信頼できるメイン原稿を開いてください。
+
+### Julia で計算する
+
+[demo.jl](examples/demo.jl) を開き、用途に合わせて実行方法を選びます。
+
+| 操作 | 実行範囲 | 変数の扱い |
+| --- | --- | --- |
+| ⌘⌥Return | 選択範囲、未選択なら全文 | 毎回新しい Julia を起動 |
+| ⇧Return | 選択範囲、未選択なら現在の `# %%` セル | 同じタブの Jupyter カーネルで保持 |
+| ⌘Return | 全文 | 同じタブの Jupyter カーネルで保持 |
+
+単体実行で全文を実行すると、最後の式の値は `55` です。JupyterLab では上から順にセルを実行すると、最初のセルで `3.0`、次のセルで `55` が返ります。
+
+JupyterLab 用 Python の既定パスは `~/.venvs/jupyter/bin/python` です。別の環境を使う場合は、起動時に環境変数 `TSE_PYTHON` を指定します。カーネルの登録は `jupyter kernelspec list` で確認できます。
+
+初回実行時にタブ専用のローカルサーバーを起動し、ブラウザで JupyterLab を開きます。結果はエディタにも表示されます。タブを閉じるとサーバーとカーネルが終了するため、ブラウザ側の作業は先に保存してください。
+
+## 編集操作
+
+| キー | 操作 |
+| --- | --- |
+| ⌘O / ⌘⇧O | ファイル / フォルダを開く |
+| ⌘B / ⌘W | サイドバーを切り替える / タブを閉じる |
+| ⌘S / ⌘⇧S | 保存 / 別名で保存 |
+| Esc | 日本語の変換確定後、NORMAL に移りブロックカーソルを表示 |
+| i / a | INSERT に戻り縦線カーソルを表示 |
+| Tab | INSERT で LaTeX コマンドや Julia の識別子を補完 |
+| ⌘Return / ⌘⇧J | TeX を保存して組版 / 現在行から PDF へ移動 |
+
+UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で変更されたファイルは上書きを中断します。Vim 操作は英数入力で行います。Neovim は個人設定を読み込まず、コマンド欄は `:w`、`:q`、`:wq`、`:行番号` に対応します。
+
+## 開発とテスト
+
+ネイティブ版はリポジトリ直下から `./Native/test.command` を実行します。日本語の保存、外部変更の検出、コード補完、LaTeX の組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行を検証します。JupyterLab との接続は別途確認してください。
+
+### Electron 版を使う場合
+
+`main` ブランチで Node.js、npm、Neovim を用意し、リポジトリ直下で実行します。PDF プレビューには `pdftoppm`、アプリのビルドには Xcode Command Line Tools が必要です。
 
 ```sh
 npm install
 npm test
-npm run build:mac
+npm start
 ```
 
-開発時は `npm start` で起動します。
-
-## LaTeX のプリアンブル設定
-
-右上の「設定」（⌘,）で日本語論文・英語論文・Beamerを切り替え、`\documentclass` から `\begin{document}` の直前までを編集します。クラス、パッケージ、独自マクロ、著者名などを指定できます。「設定を保存」（⌘S）で3種類の変更をまとめて保存します。「この種類を初期値に戻す」は表示中の種類だけに適用され、保存するまで確定しません。
-
-設定はアプリのユーザーデータ内の preambles.json に保存されます。以後の新規作成に適用され、開いているタブや既存のファイルは変更しません。
-
-## テンプレートで新規作成
-
-「＋ 新規」または ⌘N で種類を選びます。Esc でキャンセルできます。起動時は従来どおり空白のテキストです。
-
-| 種類 | 初回保存時の候補 |
-| --- | --- |
-| LaTeX（日本語論文・英語論文） | main.tex |
-| LaTeX（Beamer、日本語・16:9） | slides.tex |
-| Julia（2セル） | main.jl |
-| テキスト | untitled.txt |
-
-LaTeX は初回保存時に組版を開始します。Julia は初回実行前に保存先を選びます。
-
-## フォルダとタブ
-
-- ⌘⇧O または「フォルダを開く」で作業フォルダを選択します。左側のディレクトリをクリックして展開し、ファイル名をクリックして開きます。⌘B でサイドバーを切り替えます。
-- 絞り込みの対象は展開済みの階層です。外部で追加したファイルは ↻ で再読み込みします。非表示項目、シンボリックリンク、PDFなどの対象外形式は省略します。
-- ⌘N は新しいタブを開きます。保存時の初期フォルダは選択した作業フォルダです。未保存のタブは ● で示します。⌘W またはタブの × で閉じます。変更がある場合は確認が出ます。
-- フォルダを切り替えても開いているタブは残ります。タブごとに独立した Neovim を使い、Julia を実行したタブごとに専用の JupyterLab を起動します。
-
-## 編集
-
-- ⌘N で新規、⌘O で開く、⌘S で保存、⌘⇧S で別名保存。初回保存時は .tex / .jl / .txt を付けます。
-- 新規文書は最初から INSERT です。そのまま日本語を入力できます。既存の文書を開いた場合は「入力開始」をクリックするか、英数入力で i または a を押してから、日本語入力へ切り替えます。変換を確定して英数に戻し、Esc でノーマルモードへ。入力中は本文を標準のテキスト欄で編集します。行番号と色分けはノーマルモードで表示します。
-- Neovim を設定ファイルなしで使用します。hjkl、gg、G、dd、yy、p、u、Ctrl-R、v、V などが使えます。VimのレジスタとMacのクリップボードは別です。ビジュアル選択中は ⌘C、貼り付けは ⌘V。
-- /検索語 と Enter で検索。コマンド欄は :w、:wq、:q、:行番号 に対応します。一般のExコマンド、プラグイン、矩形選択の表示には未対応です。
-- UTF-8専用です。改行はLFまたはCRLFに統一されます。大きなファイルでは毎回の再描画に時間がかかります。
-
-## LaTeX
-
-examples/日本語.tex を開いて確認できます。開いた時と保存時に原稿のあるディレクトリで latexmk と LuaLaTeX を実行します。⌘Enter でも保存して再組版します。PDFと中間ファイルは原稿の隣に生成され、右側に各ページが画像で表示されます。メイン原稿を直接開いてください。信頼できる原稿だけを開いてください。
-
-## Julia
-
-examples/demo.jl を開き、先頭で ⇧Enter、次に G で末尾へ移動して ⇧Enter。結果は 3.0 と 55 になります。選択中は選択範囲、それ以外は # %% で区切ったセルを送ります。区切りがなければ全文です。⌘Enter は常に全文を送ります。未保存の変更も実行対象です。
-
-初回は専用のローカルJupyterLabを起動し、Juliaカーネルの準備ができるとブラウザで開きます。結果はエディタ内に表示します。JupyterLab側では Running パネルで同じカーネルを確認し、必要に応じて既存カーネルに接続してください。ノートブックへの自動転記はしません。Juliaのタブを閉じたりアプリを終了したりすると専用サーバーとカーネルを停止するので、Lab側での作業は先に保存してください。
-
-## 環境
-
-Electron 45.4.1 (Apple Silicon) を使用します。.runtime にキャッシュがあれば利用します。ない場合は Node.js と npm で初回に依存関係を取得します。必要な外部コマンドは nvim、latexmk、lualatex、日本語TeX環境、pdftoppm。JupyterLab用Pythonは ~/.venvs/jupyter/bin/python です。変更するには環境変数 TSE_PYTHON を指定します。IJulia のカーネル登録が必要です。
+`npm run build:mac` で `dist/TSEditor.app` を生成できます。ネイティブ版とアプリ名が同じため、両方を使う場合は別々のフォルダに置いてください。
