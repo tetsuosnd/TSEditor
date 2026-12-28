@@ -27,6 +27,11 @@ channel=vim.fn.stdioopen({on_stdin=function(_,data)
   for _,line in ipairs(data) do
     local d=vim.json.decode(line)
     sequence=d.sequence or sequence
+    if d.initial and #d.initial>0 then
+      vim.bo.undolevels=-1
+      a.nvim_buf_set_lines(0,0,-1,false,d.initial)
+      vim.bo.undolevels=-123456
+    end
     if d.lines then
       vim.bo.undolevels=-1
       a.nvim_buf_set_lines(0,0,-1,false,d.lines)

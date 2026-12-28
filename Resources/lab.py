@@ -25,7 +25,9 @@ def serve(folder, proc):
     base = info["url"]
     token = info["token"]
     specs = KernelSpecManager().get_all_specs()
-    kernel = next(k for k,v in specs.items() if v["spec"]["language"].lower()=="julia")
+    kernel = next((k for k,v in specs.items() if v["spec"]["language"].lower()=="julia"), None)
+    if not kernel:
+        raise RuntimeError("Julia カーネルが未登録です。IJulia と jupyter kernelspec list を確認してください。")
     body = dict(path=sys.argv[1], name="TSEditor", type="console",kernel=dict(name=kernel))
     req = urllib.request.Request(base+"api/sessions",json.dumps(body).encode(),
           {"Authorization":"token "+token,"Content-Type":"application/json"})

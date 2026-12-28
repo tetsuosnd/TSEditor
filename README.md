@@ -6,28 +6,25 @@
 
 日本語で論文を書き、数式の組版を確認しながら Julia で計算するための macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
 
-**Mac ネイティブ版を使う場合は [native-macos ブランチ](https://github.com/tetsuosnd/TSEditor/tree/native-macos) を選んでください。** 既定の `main` には Electron 版が入っています。
+**macOS 14 以降 · SwiftUI / AppKit / PDFKit · v1.1**
 
-| 版 | ソース | 主な機能 |
-| --- | --- | --- |
-| Native 1.1 | [native-macos / Native](https://github.com/tetsuosnd/TSEditor/tree/native-macos/Native) | SwiftUI・AppKit・PDFKit、SyncTeX、コード補完、Julia 単体実行 |
-| Electron 0.4 | [main](https://github.com/tetsuosnd/TSEditor/tree/main) | ファイルツリー、タブ編集、LaTeX プレビュー、JupyterLab 連携 |
+`main` は Mac ネイティブ版です。以前の [Electron 版（0.4）](https://github.com/tetsuosnd/TSEditor/tree/electron-legacy) は別ブランチに保存しています。
 
 ## ネイティブ版を起動する
 
-macOS 14 以降と Xcode を使います。次のコマンドは新しく取得する場合の手順です。
+macOS 14 以降と Xcode を使います。次のコマンドは新しく取得する場合の手順です。既に作業中のコピーがある場合は、未保存の変更を保護するため別のディレクトリで実行してください。
 
 ```sh
-git clone --branch native-macos https://github.com/tetsuosnd/TSEditor.git
+git clone https://github.com/tetsuosnd/TSEditor.git
 cd TSEditor
-open Native/TSEditor.xcodeproj
+open TSEditor.xcodeproj
 ```
 
 Xcode で実行先を **My Mac** にして ⌘R を押します。Apple Silicon でアプリをビルドする場合は、リポジトリ直下で次を実行します。
 
 ```sh
-./Native/build.command
-open Native/build/Build/Products/Release/TSEditor.app
+./build.command
+open build/Build/Products/Release/TSEditor.app
 ```
 
 ビルドしたアプリはローカル署名版です。以下の外部ツールは使う機能に合わせて用意してください。
@@ -82,18 +79,15 @@ JupyterLab 用 Python の既定パスは `~/.venvs/jupyter/bin/python` です。
 
 UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で変更されたファイルは上書きを中断します。Vim 操作は英数入力で行います。Neovim は個人設定を読み込まず、コマンド欄は `:w`、`:q`、`:wq`、`:行番号` に対応します。
 
+## ソース構成
+
+| 場所 | 内容 |
+| --- | --- |
+| [Sources](Sources) | SwiftUI の画面、NSTextView の編集処理、PDFKit と外部ツールの連携 |
+| [Resources](Resources) | 原稿テンプレート、Neovim と JupyterLab の連携スクリプト |
+| [Assets](Assets) | macOS アプリアイコンと README 用画像 |
+| [Tests](Tests) | 保存・組版・実行のテスト |
+
 ## 開発とテスト
 
-ネイティブ版はリポジトリ直下から `./Native/test.command` を実行します。日本語の保存、外部変更の検出、コード補完、LaTeX の組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行を検証します。JupyterLab との接続は別途確認してください。
-
-### Electron 版を使う場合
-
-`main` ブランチで Node.js、npm、Neovim を用意し、リポジトリ直下で実行します。PDF プレビューには `pdftoppm`、アプリのビルドには Xcode Command Line Tools が必要です。
-
-```sh
-npm install
-npm test
-npm start
-```
-
-`npm run build:mac` で `dist/TSEditor.app` を生成できます。ネイティブ版とアプリ名が同じため、両方を使う場合は別々のフォルダに置いてください。
+ネイティブ版はリポジトリ直下から `./test.command` を実行します。日本語の保存、外部変更の検出、コード補完、LaTeX の組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行を検証します。JupyterLab との接続は別途確認してください。

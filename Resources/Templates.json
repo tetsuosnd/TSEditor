@@ -1,0 +1,22 @@
+{
+  "japanese": {
+    "name": "main.tex",
+    "text": "\\documentclass[a4paper,11pt]{ltjsarticle}\n\\usepackage{amsmath,amssymb,graphicx}\n\n\\title{論文タイトル}\n\\author{著者名}\n\\date{\\today}\n\n\\begin{document}\n\\maketitle\n\n\\begin{abstract}\nここに概要を書きます。\n\\end{abstract}\n\n\\section{はじめに}\nここから本文を書きます。\n\n\\section{まとめ}\n\n\\end{document}\n"
+  },
+  "english": {
+    "name": "main.tex",
+    "text": "\\documentclass[a4paper,11pt]{article}\n\\usepackage{amsmath,amssymb,graphicx}\n\n\\title{Paper Title}\n\\author{Author Name}\n\\date{\\today}\n\n\\begin{document}\n\\maketitle\n\n\\begin{abstract}\nWrite your abstract here.\n\\end{abstract}\n\n\\section{Introduction}\nStart writing here.\n\n\\section{Conclusion}\n\n\\end{document}\n"
+  },
+  "beamer": {
+    "name": "slides.tex",
+    "text": "\\documentclass[aspectratio=169]{beamer}\n\\usepackage{luatexja}\n\\renewcommand{\\kanjifamilydefault}{\\gtdefault}\n\\usetheme{Madrid}\n\\setbeamertemplate{navigation symbols}{}\n\n\\title{発表タイトル}\n\\author{発表者名}\n\\date{\\today}\n\n\\begin{document}\n\\begin{frame}\n  \\titlepage\n\\end{frame}\n\n\\begin{frame}{はじめに}\n  \\begin{itemize}\n    \\item 研究の背景\n    \\item 目的\n  \\end{itemize}\n\\end{frame}\n\\end{document}\n"
+  },
+  "julia": {
+    "name": "main.jl",
+    "text": "# %% 準備\nusing Statistics\n\nx = 1:10\n\n# %% 計算\nmean(x)\n"
+  },
+  "text": {
+    "name": "untitled.txt",
+    "text": ""
+  }
+}
