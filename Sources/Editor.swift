@@ -3,6 +3,7 @@ import SwiftUI
 
 final class CodeView: NSTextView {
   weak var owner: Document?
+  let completer = CompletionController()
   private var applying = false
   private var vimPosition = 0
 
@@ -89,11 +90,13 @@ final class CodeView: NSTextView {
       object: self)
   }
   @objc func moved() {
+    completer.dismiss()
     guard !applying else { return }
     needsDisplay = true
     owner?.position()
   }
   override func didChangeText() {
+    completer.dismiss()
     super.didChangeText()
     if !applying { owner?.changed() }
   }
@@ -125,6 +128,7 @@ final class CodeView: NSTextView {
     }
   }
   override func mouseDown(with event: NSEvent) {
+    completer.dismiss()
     if event.modifierFlags.contains(.command), owner?.ext == "tex" {
       let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
       setSelectedRange(NSRange(location: index, length: 0))
@@ -146,17 +150,24 @@ final class CodeView: NSTextView {
       super.keyDown(with: e)
       return
     }
+    if completer.handle(e) { return }
+    completer.dismiss()
     if e.keyCode == 36, e.modifierFlags.contains(.shift), doc.ext == "jl" || doc.notebook != nil {
       doc.execute()
       return
     }
     if doc.mode == "INSERT" {
-      if e.keyCode == 48, !e.modifierFlags.contains(.shift), offerCompletion() { return }
+      if e.keyCode == 48, e.modifierFlags.intersection([.control, .command, .option, .shift]).isEmpty, completer.request(self, tab: true) { return }
       if e.keyCode == 53 {
         doc.normal()
         return
       }
+      let old = selectedRange()
       super.keyDown(with: e)
+      if (selectedRange().location > old.location || e.keyCode == 51),
+        ![36, 48, 123, 124, 125, 126].contains(e.keyCode) {
+        completer.schedule(self)
+      }
       return
     }
     let special: [UInt16: String] = [
@@ -339,26 +350,19 @@ extension CodeView {
       draw(ns.length, layout.extraLineFragmentRect.minY)
     }
   }
-  func offerCompletion() -> Bool {
-    guard let doc = owner, doc.mode == "INSERT", !hasMarkedText(), selectedRange().length == 0,
-      let (range, options) = Completion.choices(
-        string, at: selectedRange().location, ext: doc.syntax)
-    else { return false }
-    let menu = NSMenu()
-    for word in options {
-      let item = menu.addItem(withTitle: word, action: #selector(acceptWord(_:)), keyEquivalent: "")
-      item.target = self
-      item.representedObject = NSValue(range: range)
-    }
-    let r = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
-    menu.popUp(positioning: nil, at: NSPoint(x: r.minX, y: r.minY), in: nil)
-    return true
+  func offerCompletion() -> Bool { completer.request(self, tab: false) }
+
+  override func resignFirstResponder() -> Bool {
+    completer.dismiss()
+    return super.resignFirstResponder()
   }
-  @objc func acceptWord(_ sender: NSMenuItem) {
-    guard let range = (sender.representedObject as? NSValue)?.rangeValue,
-      NSMaxRange(range) == selectedRange().location
-    else { return }
-    insertText(sender.title, replacementRange: range)
+  override func viewWillMove(toWindow newWindow: NSWindow?) {
+    completer.dismiss()
+    super.viewWillMove(toWindow: newWindow)
+  }
+  override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+    completer.dismiss()
+    super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
   }
 }
 

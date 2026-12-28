@@ -38,6 +38,12 @@ final class Workspace: ObservableObject {
   @Published var entries: [Entry] = []
   @Published var sidebar = true
   @Published var sheet: String?
+  @Published var aiTarget: AITarget?
+  @MainActor func askAI() {
+    guard sheet == nil, aiTarget == nil, let current, !current.editor.hasMarkedText() else { return }
+    current.editor.completer.dismiss()
+    aiTarget = AITarget(current)
+  }
   @Published var generation = 0
   var headers = Template.load()
   func add(_ d: Document) {
@@ -246,6 +252,7 @@ struct Pane: View {
 }
 
 final class PreferencesState: ObservableObject {
+  @Published var autoComplete = UserDefaults.standard.object(forKey: "automaticCompletion") as? Bool ?? true
   @Published var key = "japanese"
   @Published var headers = Workspace.shared.headers
   @Published var warning = ""
@@ -254,6 +261,8 @@ struct Preferences: View {
   @StateObject private var model = PreferencesState()
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
+      Toggle("LaTeX・Julia の入力中に補完候補を表示", isOn: $model.autoComplete)
+      Divider()
       Text("LaTeX のプリアンブル").font(.title2.bold())
       Picker("", selection: $model.key) {
         ForEach(0..<3, id: \.self) { i in Text(Template.titles[i]).tag(Template.keys[i]) }
@@ -284,6 +293,7 @@ struct Preferences: View {
             }
           }
           UserDefaults.standard.set(model.headers, forKey: "headers")
+          UserDefaults.standard.set(model.autoComplete, forKey: "automaticCompletion")
           Workspace.shared.headers = model.headers
           Workspace.shared.sheet = nil
         }.keyboardShortcut(.defaultAction)
@@ -361,10 +371,18 @@ struct MainView: View {
           Label("保存", systemImage: "square.and.arrow.down")
         }
         Button {
+          ws.askAI()
+        } label: {
+          Label("AI に相談", systemImage: "sparkles")
+        }.help("AI に相談（⌘⇧A）")
+        Button {
           ws.sheet = "settings"
         } label: {
           Label("設定", systemImage: "gearshape")
         }
+      }
+      .sheet(item: $ws.aiTarget, onDismiss: { ws.current?.focus() }) { target in
+        AssistantPanel(target: target)
       }
       .sheet(isPresented: Binding(get: { ws.sheet != nil }, set: { if !$0 { ws.sheet = nil } })) {
         if ws.sheet == "settings" {
@@ -401,7 +419,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     urls.forEach { Workspace.shared.open($0) }
   }
 }
-#if !MARKDOWN_TESTS
+#if !MARKDOWN_TESTS && !ASSIST_TESTS
 @main
 #endif
 struct TSEditorApp: App {
@@ -426,6 +444,8 @@ struct TSEditorApp: App {
           Button("設定…") { ws.sheet = "settings" }.keyboardShortcut(",")
         }
         CommandMenu("実行") {
+          Button("AI に相談…") { ws.askAI() }.keyboardShortcut("a", modifiers: [.command, .shift])
+          Divider()
           Button("Julia 単体で実行") { ws.current?.runLocal() }.keyboardShortcut(
             .return, modifiers: [.option, .command])
           Button("PDF の対応箇所へ") { ws.current?.sync() }.keyboardShortcut(

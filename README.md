@@ -6,7 +6,7 @@
 
 LaTeX の論文や Markdown の研究メモを書き、プレビューを確認しながら Julia で計算できる macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
 
-**macOS 14 以降 · SwiftUI / AppKit / PDFKit / WebKit · v1.3**
+**macOS 14 以降 · SwiftUI / AppKit / PDFKit / WebKit · v1.4**
 
 `main` は Mac ネイティブ版です。以前の [Electron 版（0.4）](https://github.com/tetsuosnd/TSEditor/tree/electron-legacy) は別ブランチに保存しています。
 
@@ -36,6 +36,38 @@ Apple Silicon では `make install` で Release ビルドと署名確認を行�
 | JupyterLab 連携 | Julia、IJulia カーネル、JupyterLab と `jupyter_client` が入った Python 環境 |
 
 ## まず試す
+
+### LaTeX と Julia を補完する
+
+INSERT で入力すると候補が表示されます。↑↓ で選び、Tab またはクリックで確定します。Esc で候補を閉じ、⌃⌥Space で再表示できます。⌘, の「設定」で自動表示をオフにしても、Tab と ⌃⌥Space は使えます。日本語の変換中は候補を出しません。
+
+| 入力例 | 選んだ候補と結果 |
+| --- | --- |
+| `\fra` | `\frac` で `\frac{}{}` を挿入し、分子へ移動 |
+| `\begin{alig` | `align` で開始と終了を挿入し、間の行へ移動 |
+| `\ref{`、`\eqref{` | 原稿内の `\label` から選択 |
+| `\cite{` | 原稿の `\bibitem` と参照先の BibTeX ファイルから選択 |
+| Julia の `\alpha`、`\_1`、`\^2` | `α`、`₁`、`²` に変換 |
+| Julia の `funct`、`for` | 関数定義やループを `end` まで挿入 |
+
+補完はオフラインで動作します。LaTeX は原稿で使った自作マクロも候補にします。保存済み原稿の `\bibliography` と `\addbibresource` から、同じフォルダ以下の UTF-8 の `.bib` を最大 20 件、各 8 MiB まで読みます。
+
+Julia は同梱辞書に加えて文書内の名前も候補にします。Julia Notebook では他のコードセルの名前も対象です。実行中のカーネルやパッケージの型情報は参照しません。
+
+### ChatGPT・Claude に相談する
+
+1. 校正・翻訳・解説・修正を頼む箇所を選び、**⌘⇧A** または「実行」→「AI に相談…」を開きます。自由な質問とコード生成は選択なしでも使えます。
+2. 送信先と依頼を選びます。追加の指示を書き、「送信内容」を確認して「送信」を押します。選択がないときは原稿の本文を含めません。
+3. 回答を確認し、必要なら直接編集します。INSERT では「選択範囲を置換」か「挿入」を押すと反映されます。原稿や対象セルが変わったときは上書きを止めます。
+
+TSEditor は「送信」を押したときだけ、表示した依頼文を CLI の標準入力に渡します。CLI は空の一時フォルダで起動し、各依頼は独立しています。デスクトップアプリの会話履歴は同期しません。送信後のデータには各サービスの利用条件が適用されます。「停止」はローカルの処理を止めます。送信済みの内容は取り消せません。
+
+ターミナルで使いたいサービスにログインしてください。TSEditor への API キーの登録は不要です。CLI が使えない場合も「依頼文をコピー」で別のアプリに渡し、回答欄へ貼り付けられます。
+
+| 送信先 | ログイン | 連携方式 |
+| --- | --- | --- |
+| ChatGPT | `codex login` で [ChatGPT の認証](https://learn.chatgpt.com/docs/auth) を選択 | [Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) の `codex exec` |
+| Claude | `claude auth login` | [Claude Code](https://code.claude.com/docs/en/headless) の `claude --print` |
 
 ### Markdown を書く・読む
 
@@ -103,7 +135,8 @@ JupyterLab 用 Python の既定パスは `~/.venvs/jupyter/bin/python` です。
 | ⌘S / ⌘⇧S | 保存 / 別名で保存 |
 | Esc | 日本語の変換確定後、NORMAL に移りブロックカーソルを表示 |
 | i / a | INSERT に戻り縦線カーソルを表示 |
-| Tab | INSERT で LaTeX コマンドや Julia の識別子を補完 |
+| ⌃⌥Space / ↑↓ / Tab | 補完候補を表示 / 選択 / 確定 |
+| ⌘⇧A | AI に相談 |
 | ⌘Return / ⌘⇧J | TeX を保存して組版 / 現在行から PDF へ移動 |
 
 UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で変更されたファイルは上書きを中断します。Vim 操作は英数入力で行います。Neovim は個人設定を読み込まず、コマンド欄は `:w`、`:q`、`:wq`、`:行番号` に対応します。
@@ -113,7 +146,7 @@ UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で�
 | 場所 | 内容 |
 | --- | --- |
 | [Sources](Sources) | SwiftUI の画面、NSTextView の編集処理、PDFKit と外部ツールの連携 |
-| [Resources](Resources) | 原稿テンプレート、Markdown プレビュー、Neovim、Notebook、JupyterLab の連携スクリプト |
+| [Resources](Resources) | 原稿テンプレート、補完辞書、Markdown プレビュー、Neovim、Notebook、JupyterLab の連携スクリプト |
 | [Assets](Assets) | macOS アプリアイコンと README 用画像 |
 | [Tests](Tests) | 保存・組版・実行のテスト |
 
@@ -122,5 +155,6 @@ UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で�
 リポジトリ直下で実行します。
 
 - `make test` で日本語の保存、外部変更の検出、補完、組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行、Notebook の編集と再読込を検証します。
+- `make test-assist` で補完のキー操作、変換中の抑止、AI の送信範囲と反映先、模擬 CLI での送受信・停止・タイムアウトを検証します。外部サービスへの送信はありません。
 - `make test-markdown` で、画面を開かずに WebKit の描画、3 種類の表示、リアルタイム更新、書式、保存と再読込、Notebook のプレビューを検証します。
 - `make test-kernel` で Notebook のセル間の変数共有、日本語出力、エラー後の再実行、PNG の内容を検証します。通常の起動と、ローカル通信の拒否を模擬した起動を試します。実際に使用したカーネル名が表示されます。ブラウザを使う JupyterLab 連携は別途確認してください。

@@ -1,7 +1,14 @@
 # TSEditor の引き継ぎ（2026-12-29）
 
-開発対象は macOS 版 v1.3。サンプルは [Markdown](examples/Markdown.md) と [Julia Notebook](examples/Julia.ipynb)。
+開発対象は macOS 版 v1.4。サンプルは [Markdown](examples/Markdown.md) と [Julia Notebook](examples/Julia.ipynb)。
 使い方と実行環境は [README](README.md)、実装箇所は [CLAUDE.md](CLAUDE.md) を参照。
+
+## 補完と AI 連携
+
+- `make test` と `make test-assist` で LaTeX のコマンド・環境・ラベル・文献キー、Julia の記号と識別子、セル間の候補を検証した。辞書は Julia の記号 2,550 件と Base の識別子 1,154 件を収録。
+- AppKit にキー入力と未確定文字列を渡し、候補の選択・確定・取り消し・変換中の抑止を確認した。候補パネルの実画面と日本語 IME の操作は手動確認が残る。
+- AI パネルは依頼文と選択した本文だけを標準入力に渡す。原稿の変更後、セル切り替え後の置換を拒否する。両 CLI の模擬テストで標準入出力、エラー、停止、タイムアウトを検証した。
+- Codex CLI 0.179.0 は ChatGPT 認証で固定文に対する応答を確認した。Claude Code 2.1.206 は未ログインのため実接続は未確認。ログインはターミナルの `claude auth login` を使う。
 
 ## Markdown の検証状況
 

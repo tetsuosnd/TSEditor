@@ -1,7 +1,7 @@
 INSTALL_DIR ?= $(HOME)/Applications
 export INSTALL_DIR
 
-.PHONY: build install test test-kernel test-markdown
+.PHONY: build install test test-kernel test-markdown test-assist
 build:
 	./build.command
 
@@ -14,9 +14,17 @@ test-kernel:
 test-markdown:
 	@mkdir -p build/modules
 	@ditto Resources/Markdown build/Markdown
+	@ditto Resources/Completion build/Completion
 	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
 	  -D MARKDOWN_TESTS -module-cache-path build/modules Sources/*.swift Tests/MarkdownTests.swift -o build/markdown-tests
 	build/markdown-tests
+
+test-assist:
+	@mkdir -p build/modules
+	@ditto Resources/Completion build/Completion
+	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
+	  -D ASSIST_TESTS -module-cache-path build/modules Sources/*.swift Tests/AssistTests.swift -o build/assist-tests
+	build/assist-tests
 
 install: build
 	@set -eu; \

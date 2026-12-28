@@ -44,8 +44,8 @@ for key in Template.keys.prefix(3) {
   print(key, pdf.pageCount)
 }
 let prefix = "日本語\\fra"
-precondition(Completion.choices(prefix, at: prefix.utf16.count, ext: "tex")!.1.contains("\\frac"))
-precondition(Completion.choices("println\npri", at: 11, ext: "jl")!.1.contains("println"))
+precondition(Completion.choices(prefix, at: prefix.utf16.count, ext: "tex")!.items.contains { $0.name == "\\frac" })
+precondition(Completion.choices("println\npri", at: 11, ext: "jl")!.items.contains { $0.name == "println" })
 precondition(Completion.choices("日本語", at: 3, ext: "txt") == nil)
 print("PASS")
 let value = try localJulia("println(\"日本語\"); sum(1:10)", file: nil, process: Process())
@@ -78,3 +78,27 @@ blank.root["metadata"] = ["kernelspec": ["language": "python", "name": "python3"
 precondition(!blank.isJulia)
 precondition((try? Notebook(data: Data("{\"nbformat\":3}".utf8))) == nil)
 print("Notebook PASS")
+
+func candidates(_ text: String, ext: String = "tex", context: String = "") -> [Completion.Item] {
+  Completion.choices(text, at: text.utf16.count, ext: ext, file: dir.appendingPathComponent("main.tex"),
+    context: context)?.items ?? []
+}
+precondition(candidates("日本語\\fra").first?.insertion == "\\frac{}{}")
+precondition(candidates("  \\begin{alig").first?.insertion == "align}\n    \n  \\end{align}")
+precondition(candidates("\\newcommand{\\MyCommand}{} \n\\MyC").first?.name == "\\MyCommand")
+precondition(candidates("\\label{eq:energy}\n\\eqref{eq:").first?.insertion == "eq:energy}")
+precondition(candidates("\\bibitem{paper01}\n\\cite{pa").first?.insertion == "paper01}")
+try "@article{shindo2026,\n  title={Title}\n}".write(to: dir.appendingPathComponent("refs.bib"),
+  atomically: true, encoding: .utf8)
+precondition(candidates("\\bibliography{refs}\n\\cite{key,sh").first?.name == "shindo2026")
+precondition(candidates("\\addbibresource{refs.bib}\n\\cite[p.2]{sh").first?.name == "shindo2026")
+precondition(Completion.symbols.count == 2550)
+for (key, symbol) in [("\\alpha","α"),("\\hbar","ħ"),("\\_1","₁"),("\\^2","²"),("\\_<","˱"),("\\_>","˲")] {
+  precondition(candidates("x" + key, ext: "jl").first?.insertion == symbol)
+}
+precondition(candidates("funct", ext: "jl").first?.insertion == "function ()\n    \nend")
+precondition(candidates("modelP", ext: "jl", context: "modelParameter = 1").first?.name == "modelParameter")
+precondition(candidates("eac", ext: "jl").contains { $0.name == "eachindex" })
+precondition(Completion.choices("pr", at: 2, ext: "jl", automatic: true) != nil)
+precondition(Completion.choices("# pr", at: 4, ext: "jl", automatic: true) == nil)
+print("Completion PASS")

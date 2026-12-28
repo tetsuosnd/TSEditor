@@ -7,7 +7,9 @@
 | --- | --- |
 | `Sources/App.swift` | ワークスペース、タブ、通常の文書と Notebook の画面 |
 | `Sources/Document.swift` | 保存、組版、セルの切り替え、実行キューとプロセスの管理 |
-| `Sources/Core.swift`、`Sources/Notebook.swift` | テキストの保存と外部変更検出、テンプレート、補完、nbformat 4 の読み書き |
+| `Sources/Core.swift`、`Sources/Notebook.swift` | テキストの保存と外部変更検出、テンプレート、nbformat 4 の読み書き |
+| `Sources/Completion.swift`、`Sources/CompletionUI.swift` | LaTeX と Julia の候補生成、カーソル位置に合わせたパネルとキー処理 |
+| `Sources/Assistant.swift` | AI パネル、選択範囲の保持、Codex CLI と Claude Code の単発呼び出し |
 | `Sources/Editor.swift`、`Resources/bridge.lua` | NSTextView、日本語入力、Vim 操作、PDF 表示 |
 | `Sources/Markdown.swift`、`Resources/Markdown/` | 通常文書と Notebook で共有する WebKit プレビュー、相対パスの検査、数式と Markdown の描画 |
 | `Sources/Services.swift` | 外部プロセスとの通信、組版、SyncTeX、Julia 単体実行 |
@@ -16,5 +18,8 @@
 Xcode のソースとリソースは `TSEditor.xcodeproj/project.pbxproj` に明示登録している。
 `test.command` は画面を含まない Swift ファイルを個別にコンパイルする。カーネルとの通信は `Tests/test_kernel.py` で別に検証する。
 `make test-markdown` は `MARKDOWN_TESTS` を定義し、アプリの代わりに `Tests/MarkdownTests.swift` を起動する。
+`make test-assist` は `ASSIST_TESTS` を定義し、`Tests/AssistTests.swift` で AppKit の編集と模擬 CLI を検証する。通常テストでは外部 AI に送信しない。明示的に接続確認を行う場合のみ、実行ファイルに `--live-codex` を付けると固定文を送る。
+
+補完辞書は Julia 1.13.2 から生成した。`Resources/Completion/julia.tsv` は `REPL.REPLCompletions.latex_symbols` のキーと値の組、`base.txt` は `names(Base)` から抽出した識別子。配布時には [Julia の MIT ライセンス](Resources/Completion/Julia-LICENSE.txt) も同梱する。
 
 Markdown の描画に必要なファイルは Xcode のフォルダ参照で同梱する。`Resources/Markdown/vendor/` の出典は npm の `markdown-it@14.4.1` と `katex@0.16.47`。各パッケージの `dist/` の圧縮済み JS、KaTeX の CSS と WOFF2、および各 LICENSE を使用。CSS から同梱しない WOFF と TTF の参照を除いている。
