@@ -1,12 +1,15 @@
 INSTALL_DIR ?= $(HOME)/Applications
 export INSTALL_DIR
 
-.PHONY: build install test
+.PHONY: build install test test-kernel
 build:
 	./build.command
 
 test:
 	./test.command
+
+test-kernel:
+	"$${TSE_PYTHON:-$$HOME/.venvs/jupyter/bin/python}" Tests/test_kernel.py
 
 install: build
 	@set -eu; \

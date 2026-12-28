@@ -29,14 +29,17 @@ final class Worker {
     process.environment = Self.environment
     process.currentDirectoryURL = folder ?? FileManager.default.temporaryDirectory
     try process.run()
+    let drained = DispatchGroup()
+    drained.enter()
     DispatchQueue.global().async {
       let err = errors.fileHandleForReading.readDataToEndOfFile()
       let tail = String(decoding: err.suffix(480), as: UTF8.self)
-      DispatchQueue.main.async {
+      drained.notify(queue: .main) {
         ended(tail.replacingOccurrences(of: "token=[^\\s]+", with: "", options: .regularExpression))
       }
     }
     DispatchQueue.global().async {
+      defer { drained.leave() }
       var buffer = Data()
       while true {
         let part = output.fileHandleForReading.availableData

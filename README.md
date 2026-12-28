@@ -6,7 +6,7 @@
 
 日本語で論文を書き、数式の組版を確認しながら Julia で計算するための macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
 
-**macOS 14 以降 · SwiftUI / AppKit / PDFKit · v1.1**
+**macOS 14 以降 · SwiftUI / AppKit / PDFKit · v1.2**
 
 `main` は Mac ネイティブ版です。以前の [Electron 版（0.4）](https://github.com/tetsuosnd/TSEditor/tree/electron-legacy) は別ブランチに保存しています。
 
@@ -32,13 +32,14 @@ Apple Silicon では `make install` で Release ビルドと署名確認を行�
 | Vim 操作 | Neovim（`nvim`） |
 | LaTeX の組版と同期 | `latexmk`、`lualatex`、`synctex`。日本語には LuaTeX-ja、スライドには Beamer |
 | Julia 単体実行 | `julia` |
+| Julia Notebook のセル実行 | Julia、登録済みの IJulia カーネル、`jupyter_client` が入った Python 環境 |
 | JupyterLab 連携 | Julia、IJulia カーネル、JupyterLab と `jupyter_client` が入った Python 環境 |
 
 ## まず試す
 
 ### 日本語の論文を書く
 
-1. ⌘N で「日本語論文」を選びます。英語論文、Beamer、Julia、テキストも選べます。
+1. ⌘N で「日本語論文」を選びます。英語論文、Beamer、Julia、Julia Notebook、テキストも選べます。
 2. タイトルと本文を編集し、⌘S で `main.tex` として保存します。原稿と同じフォルダに PDF が生成され、右側に表示されます。
 3. 組版が終わったら原稿または PDF を ⌘クリックして、もう一方の対応箇所に移動します。対応位置は近似です。
 
@@ -47,7 +48,23 @@ Apple Silicon では `make install` で Release ビルドと署名確認を行�
 > [!NOTE]
 > [日本語のサンプル原稿](examples/日本語.tex) も使えます。TeX ファイルは開いた時と保存時に自動で組版するため、信頼できるメイン原稿を開いてください。
 
-### Julia で計算する
+### Julia Notebook を編集する
+
+⌘N で「Julia Notebook」を選ぶか、⌘O またはファイル一覧から既存の `.ipynb`（nbformat 4）を開きます。左の一覧からセルを選び、右側で編集します。「追加」でコードと Markdown のセルを挿入でき、矢印で順序を変更できます。⌘S で出力も保存します。開いただけでコードは実行されません。
+
+実行に使う Python の既定パスは `~/.venvs/jupyter/bin/python` です。環境変数 `TSE_PYTHON` で変更できます。JupyterLab サーバーは不要です。信頼できるコードだけを実行してください。
+
+1. [サンプルの Julia.ipynb](examples/Julia.ipynb) を開きます。
+2. 2 番目のセル、続いて 3 番目のセルで ⇧Return を押すと、同じカーネルで計算して 55 を表示します。
+3. ⌘Return で全コードセルを上から実行します。エラーで中断します。「停止」でカーネルを終了すると変数も消えます。
+
+出力欄はテキスト、エラー、PNG・JPEG に対応します。HTML や JavaScript は実行しません。Julia 以外のカーネルを指定したファイルは編集・保存のみ対応します。
+
+> **ローカル通信が制限されている場合**
+>
+> `127.0.0.1` での待ち受けが権限エラーになると、専用の Julia プロセスに自動で切り替わり、画面に「Julia ローカル」と表示されます。セル間の変数共有、テキスト、最終結果の PNG 表示に対応します。IJulia 固有の機能や対話入力は利用できません。通常の IJulia 実行に戻すには、ローカル通信が可能な環境で「停止」を押してからセルを再実行します。
+
+### Julia スクリプト（`.jl`）で計算する
 
 [demo.jl](examples/demo.jl) を開き、用途に合わせて実行方法を選びます。
 
@@ -82,10 +99,13 @@ UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で�
 | 場所 | 内容 |
 | --- | --- |
 | [Sources](Sources) | SwiftUI の画面、NSTextView の編集処理、PDFKit と外部ツールの連携 |
-| [Resources](Resources) | 原稿テンプレート、Neovim と JupyterLab の連携スクリプト |
+| [Resources](Resources) | 原稿テンプレート、Neovim、Notebook、JupyterLab の連携スクリプト |
 | [Assets](Assets) | macOS アプリアイコンと README 用画像 |
 | [Tests](Tests) | 保存・組版・実行のテスト |
 
 ## 開発とテスト
 
-ネイティブ版はリポジトリ直下から `./test.command` を実行します。日本語の保存、外部変更の検出、コード補完、LaTeX の組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行を検証します。JupyterLab との接続は別途確認してください。
+リポジトリ直下で実行します。
+
+- `make test` で日本語の保存、外部変更の検出、補完、組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行、Notebook の編集と再読込を検証します。
+- `make test-kernel` で Notebook のセル間の変数共有、日本語出力、エラー後の再実行、PNG の内容を検証します。通常の起動と、ローカル通信の拒否を模擬した起動を試します。実際に使用したカーネル名が表示されます。ブラウザを使う JupyterLab 連携は別途確認してください。

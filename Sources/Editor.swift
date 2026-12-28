@@ -101,7 +101,7 @@ final class CodeView: NSTextView {
     guard !hasMarkedText(), let layout = layoutManager, let owner else { return }
     let full = NSRange(location: 0, length: (string as NSString).length)
     layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
-    guard ["tex", "jl"].contains(owner.ext), full.length < 500000 else { return }
+    guard ["tex", "jl"].contains(owner.syntax), full.length < 500000 else { return }
     let pattern =
       owner.ext == "tex"
       ? #"%[^\n]*|\\[a-zA-Z]+|[{}$]"#
@@ -137,7 +137,7 @@ final class CodeView: NSTextView {
       super.keyDown(with: e)
       return
     }
-    if e.keyCode == 36, e.modifierFlags.contains(.shift), doc.ext == "jl" {
+    if e.keyCode == 36, e.modifierFlags.contains(.shift), doc.ext == "jl" || doc.notebook != nil {
       doc.execute()
       return
     }
@@ -307,7 +307,8 @@ extension CodeView {
   }
   func offerCompletion() -> Bool {
     guard let doc = owner, doc.mode == "INSERT", !hasMarkedText(), selectedRange().length == 0,
-      let (range, options) = Completion.choices(string, at: selectedRange().location, ext: doc.ext)
+      let (range, options) = Completion.choices(
+        string, at: selectedRange().location, ext: doc.syntax)
     else { return false }
     let menu = NSMenu()
     for word in options {

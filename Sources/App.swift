@@ -6,7 +6,8 @@ struct Entry: Identifiable {
   var id: URL { url }
   let folder: Bool
   static func list(_ dir: URL) throws -> [Entry] {
-    let allowed = "tex jl txt bib sty cls md toml json csv log py js html css yaml yml lua sh swift"
+    let allowed =
+      "tex jl ipynb txt bib sty cls md toml json csv log py js html css yaml yml lua sh swift"
       .split(separator: " ").map(String.init)
     return try FileManager.default.contentsOfDirectory(
       at: dir,
@@ -320,7 +321,9 @@ struct MainView: View {
           .onChange(of: ws.current?.id) { if let id = ws.current?.id { proxy.scrollTo(id) } }
         }.frame(height: 34)
         Divider()
-        if let d = ws.current { Pane(doc: d).id(d.id) }
+        if let d = ws.current {
+          if d.notebook != nil { NotebookPane(doc: d).id(d.id) } else { Pane(doc: d).id(d.id) }
+        }
       }.frame(minWidth: 560)
     }.frame(minWidth: 780, minHeight: 500)
       .toolbar {
@@ -417,5 +420,156 @@ final class Delegate: NSObject, NSApplicationDelegate {
           Button("サイドバー切り替え") { ws.sidebar.toggle() }.keyboardShortcut("b")
         }
       }
+  }
+}
+
+struct NotebookPane: View {
+  @ObservedObject var doc: Document
+  var body: some View {
+    if let book = doc.notebook {
+      VStack(spacing: 0) {
+        HStack {
+          Label(
+            doc.kernelName.isEmpty ? (book.kernel.isEmpty ? "Julia" : book.kernel) : doc.kernelName,
+            systemImage: "terminal"
+          ).lineLimit(1)
+          Spacer()
+          Button("セル実行 ⇧↩") { doc.runNotebook(all: false) }.disabled(
+            doc.busy || book.type != "code" || !book.isJulia)
+          Button("すべて実行 ⌘↩") { doc.runNotebook(all: true) }.disabled(doc.busy || !book.isJulia)
+          Button("停止") {
+            doc.stopKernel()
+            doc.kernelName = ""
+          }.disabled(doc.kernel == nil)
+        }.controlSize(.small).padding(9)
+        Divider()
+        HSplitView {
+          VStack(spacing: 4) {
+            HStack {
+              Text("セル \(book.index+1) / \(book.cells.count)").font(.caption.bold())
+              Spacer()
+              Menu("追加") {
+                Button("Julia コード") {
+                  doc.changeCell { $0.insert("code") }
+                  doc.dirty = true
+                }
+                Button("Markdown") {
+                  doc.changeCell { $0.insert("markdown") }
+                  doc.dirty = true
+                }
+              }.fixedSize().disabled(doc.busy)
+            }.padding(7)
+            ScrollViewReader { proxy in
+              ScrollView {
+                LazyVStack(alignment: .leading, spacing: 3) {
+                  ForEach(book.cells.indices, id: \.self) { i in
+                    let cell = book.cells[i]
+                    let count = (cell["execution_count"] as? Int).map(String.init) ?? " "
+                    let source = Notebook.string(cell["source"]).trimmingCharacters(
+                      in: .whitespacesAndNewlines)
+                    Button {
+                      doc.changeCell { $0.index = i }
+                    } label: {
+                      VStack(alignment: .leading, spacing: 4) {
+                        Text(
+                          "\(i+1)   "
+                            + ((cell["cell_type"] as? String) == "code"
+                              ? "In [\(count)]" : (cell["cell_type"] as? String ?? ""))
+                        ).font(.caption.monospaced()).foregroundStyle(.secondary)
+                        Text(source.isEmpty ? "空のセル" : String(source.prefix(100))).lineLimit(2)
+                          .font(.callout)
+                      }.frame(maxWidth: .infinity, alignment: .leading).padding(9).background(
+                        book.index == i ? Color.accentColor.opacity(0.18) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 7)
+                      ).contentShape(Rectangle())
+                    }.buttonStyle(.plain).id(i)
+                  }
+                }
+              }.onChange(of: book.index) { proxy.scrollTo(book.index) }
+            }
+            HStack {
+              Button {
+                doc.changeCell { $0.move(-1) }
+                doc.dirty = true
+              } label: {
+                Image(systemName: "arrow.up")
+              }.disabled(book.index == 0)
+              Button {
+                doc.changeCell { $0.move(1) }
+                doc.dirty = true
+              } label: {
+                Image(systemName: "arrow.down")
+              }.disabled(book.index + 1 == book.cells.count)
+              Spacer()
+              Button {
+                doc.deleteCell()
+              } label: {
+                Image(systemName: "trash")
+              }
+            }.disabled(doc.busy).padding(8)
+          }.frame(minWidth: 145, idealWidth: 185, maxWidth: 260)
+          VSplitView {
+            TextPane(doc: doc).frame(minWidth: 310, minHeight: 145, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 6) {
+              HStack {
+                Text(book.type == "markdown" ? "Markdown プレビュー" : "出力").font(.caption.bold())
+                Spacer()
+                if !book.outputs.isEmpty {
+                  Button("出力を消去") {
+                    doc.notebook?.update(book.index, outputs: [], count: NSNull())
+                    doc.dirty = true
+                  }.disabled(doc.busy).controlSize(.small)
+                }
+              }
+              ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                  if !doc.output.isEmpty { Text(doc.output).foregroundStyle(.red) }
+                  if book.type == "markdown" {
+                    Text(
+                      (try? AttributedString(
+                        markdown: book.text,
+                        options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+                        ?? AttributedString(book.text))
+                  }
+                  ForEach(book.outputs.indices, id: \.self) { i in
+                    CellResult(item: book.outputs[i])
+                  }
+                }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }.padding(10).frame(minHeight: 85, idealHeight: 155)
+          }
+        }
+        Divider()
+        HStack {
+          Text(doc.mode).foregroundStyle(Color.accentColor)
+          Text(doc.status).lineLimit(1)
+          Spacer()
+          Text(doc.location)
+        }.font(.caption).padding(8)
+      }
+    }
+  }
+}
+struct CellResult: View {
+  let item: Message
+  var body: some View {
+    let data = item["data"] as? Message ?? [:]
+    let encoded = Notebook.string(data["image/png"] ?? data["image/jpeg"])
+    if !encoded.isEmpty,
+      let bytes = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
+      let image = NSImage(data: bytes)
+    {
+      Image(nsImage: image).resizable().scaledToFit()
+    } else {
+      let trace = (item["traceback"] as? [String])?.joined(separator: "\n")
+      let text = trace ?? Notebook.string(item["text"] ?? data["text/plain"] ?? item["evalue"])
+      Text(
+        text.isEmpty
+          ? "リッチ出力（ファイル内に保持）"
+          : text.replacingOccurrences(
+            of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression)
+      )
+      .font(.system(.body, design: .monospaced)).foregroundColor(trace == nil ? .primary : .red)
+    }
   }
 }

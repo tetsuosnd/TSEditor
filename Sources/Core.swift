@@ -51,8 +51,8 @@ struct Source {
 struct Template: Decodable {
   let name: String
   let text: String
-  static let keys = ["japanese", "english", "beamer", "julia", "text"]
-  static let titles = ["日本語論文", "英語論文", "Beamer", "Julia", "テキスト"]
+  static let keys = ["japanese", "english", "beamer", "julia", "notebook", "text"]
+  static let titles = ["日本語論文", "英語論文", "Beamer", "Julia", "Julia Notebook", "テキスト"]
   static let all = try! JSONDecoder().decode(
     [String: Template].self,
     from: Data(contentsOf: Bundle.main.url(forResource: "Templates", withExtension: "json")!))

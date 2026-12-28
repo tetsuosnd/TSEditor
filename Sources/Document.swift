@@ -24,6 +24,14 @@ final class Document: ObservableObject, Identifiable {
   var suggested: String
   var name: String { url?.lastPathComponent ?? suggested }
   var ext: String { (name as NSString).pathExtension.lowercased() }
+  @Published var notebook: Notebook?
+  @Published var busy = false
+  @Published var kernelName = ""
+  var jobs: [(Int, String)] = []
+  var kernel: Worker?
+  var kernelSession = UUID()
+  var vimSession = UUID()
+  var cellInitial = ""
   var source: Source
   var vim: Worker?
   @Published var localProcess: Process?
@@ -35,15 +43,27 @@ final class Document: ObservableObject, Identifiable {
     self.url = url
     suggested = template?.name ?? "untitled.txt"
     source = try Source(url.map { try Data(contentsOf: $0) })
+    if ext == "ipynb" {
+      notebook = try Notebook(data: source.original)
+      cellInitial = notebook!.text
+      dirty = url == nil
+    }
     editor.owner = self
     editor.setup(scroll)
-    editor.string = template?.fill(header) ?? source.text
+    editor.string = notebook?.text ?? template?.fill(header) ?? source.text
     changed()
     editor.setSelectedRange(NSRange(location: 0, length: 0))
     if ext == "tex", url != nil { build() }
   }
   func changed() {
-    dirty = !editor.string.utf8.elementsEqual(source.text.utf8)
+    if let book = notebook {
+      if !editor.string.utf8.elementsEqual(book.text.utf8) {
+        notebook?.setText(editor.string)
+        dirty = true
+      }
+    } else {
+      dirty = !editor.string.utf8.elementsEqual(source.text.utf8)
+    }
     editor.colorize()
     position()
   }
@@ -67,7 +87,15 @@ final class Document: ObservableObject, Identifiable {
       if Workspace.shared.docs.contains(where: { $0 !== self && $0.url == dest }) {
         throw Issue("別タブで開いています。")
       }
-      try source.save(editor.string, to: dest, check: url == dest)
+      if (dest.pathExtension.lowercased() == "ipynb") != (notebook != nil) {
+        throw Issue("ノートブックは .ipynb で保存してください。")
+      }
+      if busy && dest != url { throw Issue("実行を停止してから別名保存してください。") }
+      notebook?.setText(editor.string)
+      let value = try notebook?.encoded() ?? editor.string
+      try source.save(value, to: dest, check: url == dest)
+      dirty = false
+      if notebook != nil && dest != url && kernel != nil { stopKernel() }
       if url != dest {
         lab?.stop()
         lab = nil
@@ -131,6 +159,10 @@ final class Document: ObservableObject, Identifiable {
     }
   }
   func execute(all: Bool = false, browser: Bool = false) {
+    if notebook != nil {
+      runNotebook(all: all)
+      return
+    }
     guard ext == "jl" else {
       save()
       return
@@ -201,10 +233,12 @@ final class Document: ObservableObject, Identifiable {
       let first = vim == nil
       if first {
         let script = Bundle.main.path(forResource: "bridge", ofType: "lua")!
+        let token = vimSession
         vim = try Worker(
           ["nvim", "--headless", "-u", "NONE", "-i", "NONE", "-n", "-S", script], folder: nil,
-          receive: { [weak self] in self?.editor.apply($0) },
+          receive: { [weak self] in if self?.vimSession == token { self?.editor.apply($0) } },
           ended: { [weak self] log in
+            guard self?.vimSession == token else { return }
             self?.vim = nil
             self?.mode = "INSERT"
             self?.status = "Neovim 終了 " + log
@@ -214,13 +248,15 @@ final class Document: ObservableObject, Identifiable {
       mode = "NORMAL"
       vim?.send(
         [
-          "initial": first ? source.text.components(separatedBy: "\n") : [],
+          "initial": first
+            ? (notebook == nil ? source.text : cellInitial).components(separatedBy: "\n") : [],
           "draft": editor.string.components(separatedBy: "\n"), "at": [c.0, c.1] as [Any],
         ] as Message)
     } catch { status = error.localizedDescription }
   }
   func stop() {
     if localProcess?.isRunning == true { localProcess?.terminate() }
+    stopKernel()
     vim?.stop()
     lab?.stop()
   }
@@ -292,5 +328,149 @@ extension Document {
         }
       }
     }
+  }
+}
+
+extension Document {
+  var syntax: String { notebook == nil ? ext : (notebook?.type == "code" ? "jl" : "md") }
+  func changeCell(_ mutate: (inout Notebook) -> Void) {
+    guard var book = notebook, !editor.hasMarkedText() else { return }
+    book.setText(editor.string)
+    mutate(&book)
+    vimSession = UUID()
+    vim?.stop()
+    vim = nil
+    mode = "INSERT"
+    notebook = book
+    cellInitial = book.text
+    editor.string = book.text
+    editor.undoManager?.removeAllActions()
+    editor.setSelectedRange(NSRange(location: 0, length: 0))
+    editor.scrollRangeToVisible(editor.selectedRange())
+    editor.colorize()
+    position()
+    focus()
+  }
+  func deleteCell() {
+    guard let book = notebook, !busy else { return }
+    let alert = NSAlert()
+    alert.messageText = "セル \(book.index+1) とその出力を削除しますか？"
+    alert.addButton(withTitle: "キャンセル")
+    alert.addButton(withTitle: "削除")
+    if alert.runModal() == .alertSecondButtonReturn {
+      changeCell { $0.delete() }
+      dirty = true
+    }
+  }
+  func stopKernel() {
+    kernelSession = UUID()
+    kernelName = ""
+    kernel?.stop()
+    kernel = nil
+    jobs = []
+    busy = false
+    status = "カーネル停止"
+  }
+  func runNotebook(all: Bool) {
+    guard !busy, let book = notebook, !editor.hasMarkedText() else { return }
+    guard book.isJulia else {
+      status = "Julia 以外のカーネルは実行できません"
+      return
+    }
+    let rows = all ? Array(book.cells.indices) : [book.index]
+    jobs = rows.compactMap { i in
+      let code = Notebook.string(book.cells[i]["source"])
+      return book.cells[i]["cell_type"] as? String == "code"
+        && !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (i, code) : nil
+    }
+    guard !jobs.isEmpty else {
+      status = "実行するコードがありません"
+      return
+    }
+    if url == nil && !save() {
+      jobs = []
+      return
+    }
+    guard let url else { return }
+    let token = kernelSession
+    busy = true
+    output = ""
+    status = "Julia 起動中…"
+    do {
+      if kernel == nil {
+        let python =
+          ProcessInfo.processInfo.environment["TSE_PYTHON"]
+          ?? (NSHomeDirectory() + "/.venvs/jupyter/bin/python")
+        guard FileManager.default.isExecutableFile(atPath: python) else {
+          throw Issue("Jupyter 用 Python のパスを確認してください。")
+        }
+        let script = Bundle.main.path(forResource: "kernel", ofType: "py")!
+        kernel = try Worker(
+          [python, script, book.kernel], folder: url.deletingLastPathComponent(),
+          receive: { [weak self] msg in
+            guard let self, self.kernelSession == token else { return }
+            if let error = msg["failure"] as? String {
+              self.stopKernel()
+              self.output = error
+              self.status = "Julia カーネルエラー"
+              return
+            }
+            if let name = msg["ready"] as? String {
+              self.kernelName = name
+              self.sendNext()
+              return
+            }
+            guard let job = self.jobs.first, let outputs = msg["outputs"] as? [Message] else {
+              return
+            }
+            guard self.matches(job) else { return }
+            self.notebook?.update(job.0, outputs: outputs, count: msg["count"] ?? NSNull())
+            self.dirty = true
+            self.jobs.removeFirst()
+            if msg["failed"] as? Bool == true {
+              self.jobs = []
+              self.busy = false
+              self.status = "セル \(job.0+1) で実行エラー"
+            } else {
+              self.sendNext()
+            }
+          },
+          ended: { [weak self] log in
+            guard let self, self.kernelSession == token else { return }
+            self.kernel = nil
+            self.kernelName = ""
+            self.busy = false
+            self.jobs = []
+            self.status = "カーネル終了"
+            if !log.isEmpty { self.output = log }
+          })
+      } else {
+        sendNext()
+      }
+    } catch {
+      stopKernel()
+      output = error.localizedDescription
+    }
+  }
+  func matches(_ job: (Int, String)) -> Bool {
+    guard let book = notebook, book.cells.indices.contains(job.0),
+      Notebook.string(book.cells[job.0]["source"]).utf8.elementsEqual(job.1.utf8)
+    else {
+      jobs = []
+      busy = false
+      status = "コードが変更されました。再実行してください。"
+      return false
+    }
+    return true
+  }
+  func sendNext() {
+    guard let job = jobs.first else {
+      busy = false
+      status = "実行完了"
+      return
+    }
+    guard matches(job) else { return }
+    status = "セル \(job.0+1) 実行中…"
+    kernel?.send(job.1)
   }
 }
