@@ -17,15 +17,13 @@ macOS 14 以降と Xcode を使います。次のコマンドは新しく取得�
 ```sh
 git clone https://github.com/tetsuosnd/TSEditor.git
 cd TSEditor
-open TSEditor.xcodeproj
+make install
+open ~/Applications/TSEditor.app
 ```
 
-Xcode で実行先を **My Mac** にして ⌘R を押します。Apple Silicon でアプリをビルドする場合は、リポジトリ直下で次を実行します。
+Apple Silicon では `make install` で Release ビルドと署名確認を行い、`~/Applications` にインストールします。sudo は不要です。更新時はアプリを終了し、`git pull --ff-only` の後に再度 `make install` を実行してください。別の場所を指定する場合は `make install INSTALL_DIR="/絶対パス"` を使います。
 
-```sh
-./build.command
-open build/Build/Products/Release/TSEditor.app
-```
+ビルドのみなら `make build`、テストは `make test` です。Xcode では `TSEditor.xcodeproj` を開き、実行先を **My Mac** にして ⌘R で起動します。
 
 ビルドしたアプリはローカル署名版です。以下の外部ツールは使う機能に合わせて用意してください。
 
