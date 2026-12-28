@@ -1,0 +1,409 @@
+import AppKit
+import SwiftUI
+
+struct Entry: Identifiable {
+  let url: URL
+  var id: URL { url }
+  let folder: Bool
+  static func list(_ dir: URL) throws -> [Entry] {
+    let allowed = "tex jl txt bib sty cls md toml json csv log py js html css yaml yml lua sh swift"
+      .split(separator: " ").map(String.init)
+    return try FileManager.default.contentsOfDirectory(
+      at: dir,
+      includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey],
+      options: [.skipsHiddenFiles, .skipsPackageDescendants]
+    ).compactMap { u -> Entry? in
+      let v = try u.resourceValues(forKeys: [
+        .isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey,
+      ])
+      guard v.isSymbolicLink != true else { return nil }
+      if v.isDirectory == true { return Entry(url: u, folder: true) }
+      return v.isRegularFile == true && allowed.contains(u.pathExtension.lowercased())
+        ? Entry(url: u, folder: false) : nil
+    }.sorted {
+      $0.folder != $1.folder
+        ? $0.folder
+        : $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent)
+          == .orderedAscending
+    }
+  }
+}
+
+final class Workspace: ObservableObject {
+  static let shared = Workspace()
+  @Published var docs: [Document] = []
+  @Published var current: Document?
+  @Published var folder: URL?
+  @Published var entries: [Entry] = []
+  @Published var sidebar = true
+  @Published var sheet: String?
+  @Published var generation = 0
+  var headers = Template.load()
+  func add(_ d: Document) {
+    docs.append(d)
+    current = d
+  }
+  func create(_ key: String) {
+    sheet = nil
+    do { add(try Document(template: Template.all[key], header: headers[key])) } catch {
+      NSAlert(error: error).runModal()
+    }
+  }
+  func open(_ file: URL) {
+    let u = file.resolvingSymlinksInPath()
+    if u.hasDirectoryPath {
+      folder = u
+      sidebar = true
+      refresh()
+      return
+    }
+    if let existing = docs.first(where: { $0.url == u }) {
+      current = existing
+      existing.focus()
+      return
+    }
+    do { add(try Document(url: u)) } catch { NSAlert(error: error).runModal() }
+  }
+  func choose(_ directory: Bool) {
+    let p = NSOpenPanel()
+    p.canChooseDirectories = directory
+    p.canChooseFiles = !directory
+    p.allowsMultipleSelection = !directory
+    p.directoryURL = folder
+    if p.runModal() == .OK { for u in p.urls { open(u) } }
+  }
+  func refresh() {
+    guard let folder else { return }
+    do {
+      entries = try Entry.list(folder)
+      generation += 1
+    } catch { NSAlert(error: error).runModal() }
+  }
+  func close(_ d: Document) {
+    guard let i = docs.firstIndex(where: { $0 === d }), d.mayClose() else { return }
+    d.stop()
+    docs.remove(at: i)
+    if docs.isEmpty {
+      create("text")
+    } else if current === d {
+      current = docs[min(i, docs.count - 1)]
+    }
+  }
+  func canQuit() -> Bool { docs.allSatisfy { $0.mayClose() } }
+}
+
+final class BranchState: ObservableObject {
+  @Published var opened: Set<URL> = []
+  @Published var children: [URL: [Entry]] = [:]
+}
+struct Branch: View {
+  @StateObject private var model = BranchState()
+  let entries: [Entry]
+  let filter: String
+  let generation: Int
+  func load(_ url: URL) {
+    do { model.children[url] = try Entry.list(url) } catch { NSAlert(error: error).runModal() }
+  }
+  var body: some View {
+    ForEach(entries) { e in
+      if e.folder {
+        DisclosureGroup(
+          isExpanded: Binding(
+            get: { model.opened.contains(e.url) },
+            set: { on in
+              if on {
+                load(e.url)
+                model.opened.insert(e.url)
+              } else {
+                model.opened.remove(e.url)
+              }
+            })
+        ) {
+          if model.opened.contains(e.url) {
+            AnyView(
+              Branch(entries: model.children[e.url] ?? [], filter: filter, generation: generation))
+          }
+        } label: {
+          Label(e.url.lastPathComponent, systemImage: "folder")
+        }
+      } else if filter.isEmpty || e.url.lastPathComponent.localizedCaseInsensitiveContains(filter) {
+        Button {
+          Workspace.shared.open(e.url)
+        } label: {
+          Label(
+            e.url.lastPathComponent,
+            systemImage: e.url.pathExtension == "jl"
+              ? "chevron.left.forwardslash.chevron.right" : "doc.text"
+          ).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+      }
+    }.onChange(of: generation) { for u in model.opened { load(u) } }
+  }
+}
+struct Tab: View {
+  @ObservedObject var doc: Document
+  let selected: Bool
+  var body: some View {
+    HStack(spacing: 7) {
+      Button {
+        Workspace.shared.current = doc
+        doc.focus()
+      } label: {
+        HStack {
+          if doc.dirty { Circle().fill(Color.orange).frame(width: 7, height: 7) }
+          Text(doc.name).lineLimit(1).truncationMode(.middle)
+        }
+      }
+      Button {
+        Workspace.shared.close(doc)
+      } label: {
+        Image(systemName: "xmark").font(.caption2)
+      }
+    }.buttonStyle(.plain).padding(.horizontal, 12).frame(height: 34)
+      .background(selected ? Color.accentColor.opacity(0.15) : Color.clear)
+      .overlay(alignment: .bottom) {
+        if selected { Rectangle().fill(Color.accentColor).frame(height: 2) }
+      }
+      .help(doc.url?.path ?? doc.name)
+  }
+}
+struct Pane: View {
+  @ObservedObject var doc: Document
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack {
+        Text(doc.ext.uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
+        Text(doc.url?.deletingLastPathComponent().path ?? "未保存").lineLimit(1).truncationMode(.head)
+          .foregroundStyle(.secondary)
+        Spacer()
+        if doc.ext == "tex" {
+          Button("組版 ⌘↩") { doc.save() }
+        } else if doc.ext == "jl" {
+          Button("JupyterLab") { doc.execute(browser: true) }
+          Button("セル実行 ⇧↩") { doc.execute() }
+        }
+        if ["tex", "jl"].contains(doc.ext) {
+          Button {
+            doc.showResult.toggle()
+          } label: {
+            Image(systemName: "sidebar.right")
+          }
+        }
+      }.controlSize(.small).padding(9)
+      Divider()
+      HSplitView {
+        TextPane(doc: doc).frame(minWidth: 310, maxWidth: .infinity, maxHeight: .infinity)
+        if doc.showResult && ["tex", "jl"].contains(doc.ext) {
+          Group {
+            if doc.ext == "tex", doc.output.isEmpty, let pdf = doc.pdf {
+              Preview(pdf: pdf)
+            } else if doc.output.isEmpty && doc.image == nil {
+              ContentUnavailableView(
+                doc.ext == "tex" ? "PDF プレビュー" : "Julia",
+                systemImage: doc.ext == "tex" ? "doc.richtext" : "terminal",
+                description: Text(doc.ext == "tex" ? "保存すると自動で組版します" : "⇧↩ で選択範囲または # %% セルを実行"))
+            } else {
+              ScrollView {
+                VStack(alignment: .leading) {
+                  Text(doc.output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                  if let image = doc.image { Image(nsImage: image).resizable().scaledToFit() }
+                }.padding().frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+          }.frame(minWidth: 240, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      Divider()
+      HStack {
+        Text(doc.mode).bold().foregroundStyle(Color.accentColor)
+        Text(doc.status).lineLimit(1)
+        Spacer()
+        Text(doc.location)
+        Text("UTF-8")
+      }.font(.caption.monospacedDigit()).padding(8)
+    }
+  }
+}
+
+final class PreferencesState: ObservableObject {
+  @Published var key = "japanese"
+  @Published var headers = Workspace.shared.headers
+  @Published var warning = ""
+}
+struct Preferences: View {
+  @StateObject private var model = PreferencesState()
+  var body: some View {
+    VStack(alignment: .leading, spacing: 15) {
+      Text("LaTeX のプリアンブル").font(.title2.bold())
+      Picker("", selection: $model.key) {
+        ForEach(0..<3, id: \.self) { i in Text(Template.titles[i]).tag(Template.keys[i]) }
+      }.pickerStyle(.segmented)
+      Text("新規作成時に適用します。\\begin{document} の直前までを編集します。")
+      TextEditor(
+        text: Binding(
+          get: { model.headers[model.key] ?? Template.all[model.key]!.header },
+          set: { model.headers[model.key] = $0 })
+      )
+      .font(.system(.body, design: .monospaced)).autocorrectionDisabled().border(
+        Color.secondary.opacity(0.3)
+      ).id(model.key)
+      Text(model.warning).foregroundStyle(.red)
+      HStack {
+        Button("初期値に戻す") {
+          model.headers.removeValue(forKey: model.key)
+          model.warning = ""
+        }
+        Spacer()
+        Button("キャンセル") { Workspace.shared.sheet = nil }.keyboardShortcut(.cancelAction)
+        Button("保存") {
+          for k in Template.keys.prefix(3) {
+            if let h = model.headers[k], !Template.valid(h) {
+              model.key = k
+              model.warning = "\\documentclass と本文の区切りを確認してください。"
+              return
+            }
+          }
+          UserDefaults.standard.set(model.headers, forKey: "headers")
+          Workspace.shared.headers = model.headers
+          Workspace.shared.sheet = nil
+        }.keyboardShortcut(.defaultAction)
+      }
+    }.padding(22).frame(width: 660, height: 500)
+  }
+}
+
+final class MainViewState: ObservableObject {
+  @Published var filter = ""
+}
+struct MainView: View {
+  @StateObject private var model = MainViewState()
+  @ObservedObject var ws = Workspace.shared
+  var body: some View {
+    HSplitView {
+      if ws.sidebar {
+        VStack(alignment: .leading) {
+          HStack {
+            Text(ws.folder?.lastPathComponent ?? "ファイル").bold().lineLimit(1)
+            Spacer()
+            Button {
+              ws.refresh()
+            } label: {
+              Image(systemName: "arrow.clockwise")
+            }.buttonStyle(.plain)
+          }
+          TextField("ファイル名で絞り込み", text: $model.filter).textFieldStyle(.roundedBorder)
+          if ws.folder == nil {
+            Button("フォルダを開く") { ws.choose(true) }
+            Spacer()
+          } else {
+            List {
+              Branch(entries: ws.entries, filter: model.filter, generation: ws.generation).id(
+                ws.folder)
+            }.listStyle(.sidebar)
+          }
+        }.padding(12).frame(minWidth: 160, idealWidth: 220, maxWidth: 285, maxHeight: .infinity)
+          .background(.regularMaterial)
+      }
+      VStack(spacing: 0) {
+        ScrollViewReader { proxy in
+          ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+              ForEach(ws.docs) { d in Tab(doc: d, selected: d === ws.current).id(d.id) }
+            }
+          }
+          .onChange(of: ws.current?.id) { if let id = ws.current?.id { proxy.scrollTo(id) } }
+        }.frame(height: 34)
+        Divider()
+        if let d = ws.current { Pane(doc: d).id(d.id) }
+      }.frame(minWidth: 560)
+    }.frame(minWidth: 780, minHeight: 500)
+      .toolbar {
+        Button {
+          ws.sidebar.toggle()
+        } label: {
+          Label("サイドバー", systemImage: "sidebar.left")
+        }
+        Button {
+          ws.choose(true)
+        } label: {
+          Label("フォルダを開く", systemImage: "folder")
+        }
+        Button {
+          ws.sheet = "new"
+        } label: {
+          Label("新規", systemImage: "square.and.pencil")
+        }
+        Button {
+          ws.current?.save()
+        } label: {
+          Label("保存", systemImage: "square.and.arrow.down")
+        }
+        Button {
+          ws.sheet = "settings"
+        } label: {
+          Label("設定", systemImage: "gearshape")
+        }
+      }
+      .sheet(isPresented: Binding(get: { ws.sheet != nil }, set: { if !$0 { ws.sheet = nil } })) {
+        if ws.sheet == "settings" {
+          Preferences()
+        } else {
+          VStack(alignment: .leading, spacing: 12) {
+            Text("新規ファイル").font(.title2.bold())
+            ForEach(Template.keys.indices, id: \.self) { i in
+              let key = Template.keys[i]
+              Button {
+                ws.create(key)
+              } label: {
+                HStack {
+                  Text(Template.titles[i])
+                  Spacer()
+                  Text(Template.all[key]!.name).foregroundStyle(.secondary)
+                }.padding(6)
+              }
+            }
+            Button("キャンセル") { ws.sheet = nil }.keyboardShortcut(.cancelAction)
+          }.padding(22).frame(width: 380)
+        }
+      }.onAppear { if ws.docs.isEmpty { ws.create("text") } }
+  }
+}
+final class Delegate: NSObject, NSApplicationDelegate {
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    Workspace.shared.canQuit() ? .terminateNow : .terminateCancel
+  }
+  func applicationWillTerminate(_ notification: Notification) {
+    Workspace.shared.docs.forEach { $0.stop() }
+  }
+  func application(_ application: NSApplication, open urls: [URL]) {
+    urls.forEach { Workspace.shared.open($0) }
+  }
+}
+@main struct TSEditorApp: App {
+  @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+  @StateObject var ws = Workspace.shared
+  var body: some Scene {
+    Window("TSEditor Native", id: "workspace") { MainView() }.defaultSize(width: 1250, height: 800)
+      .commands {
+        CommandGroup(replacing: .newItem) {
+          Button("新規…") { ws.sheet = "new" }.keyboardShortcut("n")
+          Button("開く…") { ws.choose(false) }.keyboardShortcut("o")
+          Button("フォルダを開く…") { ws.choose(true) }.keyboardShortcut(
+            "o", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .saveItem) {
+          Button("保存") { ws.current?.save() }.keyboardShortcut("s")
+          Button("別名で保存…") { ws.current?.save(as: true) }.keyboardShortcut(
+            "s", modifiers: [.command, .shift])
+          Button("タブを閉じる") { if let d = ws.current { ws.close(d) } }.keyboardShortcut("w")
+        }
+        CommandGroup(replacing: .appSettings) {
+          Button("設定…") { ws.sheet = "settings" }.keyboardShortcut(",")
+        }
+        CommandMenu("実行") {
+          Button("組版・全文実行") { ws.current?.execute(all: true) }.keyboardShortcut(.return)
+          Button("サイドバー切り替え") { ws.sidebar.toggle() }.keyboardShortcut("b")
+        }
+      }
+  }
+}
