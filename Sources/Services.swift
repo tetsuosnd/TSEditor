@@ -66,31 +66,6 @@ final class Worker {
   deinit { stop() }
 }
 
-func compileTeX(_ url: URL) throws -> Data {
-  let process = Process()
-  let pipe = Pipe()
-  process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-  process.environment = Worker.environment
-  process.currentDirectoryURL = url.deletingLastPathComponent()
-  process.arguments = [
-    "latexmk", "-norc", "-lualatex", "-synctex=1", "-interaction=nonstopmode", "-halt-on-error",
-    "-file-line-error", "-latexoption=-no-shell-escape", "./" + url.lastPathComponent,
-  ]
-  process.standardOutput = pipe
-  process.standardError = pipe
-  process.standardInput = FileHandle.nullDevice
-  try process.run()
-  DispatchQueue.global().asyncAfter(deadline: .now() + 120) {
-    if process.isRunning { process.terminate() }
-  }
-  let log = pipe.fileHandleForReading.readDataToEndOfFile()
-  process.waitUntilExit()
-  guard process.terminationStatus == 0 else {
-    throw Issue(String(decoding: log.suffix(4500), as: UTF8.self))
-  }
-  return try Data(contentsOf: url.deletingPathExtension().appendingPathExtension("pdf"))
-}
-
 enum SyncTeX {
   struct Hit {
     let id = UUID()
@@ -121,16 +96,16 @@ enum SyncTeX {
     }
     return result
   }
-  static func forward(_ file: URL, line: Int) throws -> Hit {
-    let pdf = file.deletingPathExtension().appendingPathExtension("pdf")
+  static func forward(_ file: URL, line: Int, pdf output: URL? = nil) throws -> Hit {
+    let pdf = output ?? file.deletingPathExtension().appendingPathExtension("pdf")
     let r = try query(file, ["view", "-i", "\(line):0:\(file.path)", "-o", pdf.path])
     guard let p = Int(r["Page"] ?? ""), p > 0, let x = Double(r["x"] ?? ""),
       let y = Double(r["y"] ?? ""), x.isFinite, y.isFinite
     else { throw Issue("対応する PDF の位置がありません。") }
     return Hit(page: p, x: x, y: y)
   }
-  static func reverse(_ file: URL, hit: Hit) throws -> Int {
-    let pdf = file.deletingPathExtension().appendingPathExtension("pdf")
+  static func reverse(_ file: URL, hit: Hit, pdf output: URL? = nil) throws -> Int {
+    let pdf = output ?? file.deletingPathExtension().appendingPathExtension("pdf")
     let r = try query(file, ["edit", "-o", "\(hit.page):\(hit.x):\(hit.y):\(pdf.path)"])
     guard let path = r["Input"], let line = Int(r["Line"] ?? ""), line > 0 else {
       throw Issue("対応する原稿の行がありません。")

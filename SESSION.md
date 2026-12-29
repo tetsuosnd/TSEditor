@@ -1,7 +1,13 @@
 # TSEditor の引き継ぎ（2026-12-29）
 
-開発対象は macOS 版 v1.4。サンプルは [Markdown](examples/Markdown.md) と [Julia Notebook](examples/Julia.ipynb)。
+開発対象は macOS 版 v1.5。サンプルは [Markdown](examples/Markdown.md) と [Julia Notebook](examples/Julia.ipynb)。
 使い方と実行環境は [README](README.md)、実装箇所は [CLAUDE.md](CLAUDE.md) を参照。
+
+## Makefile による組版
+
+- 原稿と同じフォルダの Makefile を検出する。最初は ⌘Return で実行し、その後は同じタブの保存時にも実行する。設定と許可はタブ単位。Makefile 本体の内容・リンク先が変わったときは再度手動で開始する。include 先や外部スクリプトの変更は検出しない。
+- `make test-tex` で日本語と空白のあるパス、Makefile の初回実行と保存時の再組版、別ターゲット、`build/report.pdf` の読み込み、SyncTeX の往復を確認した。実行中の連続保存、エラー表示、Makefile を外した後の latexmk への切り替えも検証した。
+- テストは画面を表示せずに実施した。組版設定のポップオーバーや実際のキーボード操作は手動では未確認。
 
 ## 補完と AI 連携
 

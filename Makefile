@@ -1,7 +1,7 @@
 INSTALL_DIR ?= $(HOME)/Applications
 export INSTALL_DIR
 
-.PHONY: build install test test-kernel test-markdown test-assist
+.PHONY: build install test test-kernel test-markdown test-assist test-tex
 build:
 	./build.command
 
@@ -25,6 +25,12 @@ test-assist:
 	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
 	  -D ASSIST_TESTS -module-cache-path build/modules Sources/*.swift Tests/AssistTests.swift -o build/assist-tests
 	build/assist-tests
+
+test-tex:
+	@mkdir -p build/modules build/texcache
+	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
+	  -D TEX_TESTS -module-cache-path build/modules Sources/*.swift Tests/TeXTests.swift -o build/tex-tests
+	TEXMFVAR="$(CURDIR)/build/texcache" build/tex-tests
 
 install: build
 	@set -eu; \

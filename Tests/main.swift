@@ -29,7 +29,7 @@ for key in Template.keys.prefix(3) {
   precondition(Template.valid(h))
   let url = dir.appendingPathComponent(key + ".tex")
   try t.fill(h).write(to: url, atomically: true, encoding: .utf8)
-  let data = try compileTeX(url)
+  let data = try TeXBuild(source: url, makefile: nil).run()
   guard let pdf = PDFDocument(data: data), pdf.pageCount == (key == "beamer" ? 2 : 1) else {
     fatalError(key)
   }

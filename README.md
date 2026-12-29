@@ -6,7 +6,7 @@
 
 LaTeX の論文や Markdown の研究メモを書き、プレビューを確認しながら Julia で計算できる macOS エディタです。日本語の入力には macOS 標準のテキスト編集機能を使い、Esc で Vim の操作に切り替えられます。
 
-**macOS 14 以降 · SwiftUI / AppKit / PDFKit / WebKit · v1.4**
+**macOS 14 以降 · SwiftUI / AppKit / PDFKit / WebKit · v1.5**
 
 `main` は Mac ネイティブ版です。以前の [Electron 版（0.4）](https://github.com/tetsuosnd/TSEditor/tree/electron-legacy) は別ブランチに保存しています。
 
@@ -31,6 +31,7 @@ Apple Silicon では `make install` で Release ビルドと署名確認を行�
 | --- | --- |
 | Vim 操作 | Neovim（`nvim`） |
 | LaTeX の組版と同期 | `latexmk`、`lualatex`、`synctex`。日本語には LuaTeX-ja、スライドには Beamer |
+| Makefile での組版 | `make` と対象の Makefile が使用するツール |
 | Julia 単体実行 | `julia` |
 | Julia Notebook のセル実行 | Julia、登録済みの IJulia カーネル、`jupyter_client` が入った Python 環境 |
 | JupyterLab 連携 | Julia、IJulia カーネル、JupyterLab と `jupyter_client` が入った Python 環境 |
@@ -86,13 +87,28 @@ TSEditor は「送信」を押したときだけ、表示した依頼文を CLI 
 ### 日本語の論文を書く
 
 1. ⌘N で「日本語論文」を選びます。英語論文、Beamer、Julia、Julia Notebook、Markdown、テキストも選べます。
-2. タイトルと本文を編集し、⌘S で `main.tex` として保存します。原稿と同じフォルダに PDF が生成され、右側に表示されます。
+2. タイトルと本文を編集し、⌘S で `main.tex` として保存します。Makefile がない場合は原稿と同じフォルダに PDF が生成され、右側に表示されます。
 3. 組版が終わったら原稿または PDF を ⌘クリックして、もう一方の対応箇所に移動します。対応位置は近似です。
 
 ⌘, でテンプレートごとのプリアンブルを設定できます。変更は次に作成する原稿から適用されます。
 
 > [!NOTE]
-> [日本語のサンプル原稿](examples/日本語.tex) も使えます。TeX ファイルは開いた時と保存時に自動で組版するため、信頼できるメイン原稿を開いてください。
+> [日本語のサンプル原稿](examples/日本語.tex) も使えます。同じフォルダに Makefile がない場合は、開いた時と保存時に `latexmk` で自動組版するため、信頼できるメイン原稿を開いてください。
+
+### Makefile で組版する
+
+1. `.tex` と同じフォルダに `Makefile` があると「Makefile で組版」が表示されます。開いた直後は保存しても実行しません。Makefile は任意のコマンドを実行できるため、内容を確認してから組版してください。サイドバーのファイル一覧からも開けます。
+2. **⌘Return** または「Makefile で組版」で保存し、原稿のフォルダで `make -f Makefile` を実行します。既定のターゲットで `main.tex` から `main.pdf` ができる場合は設定不要です。
+3. 以後はそのタブを保存すると再実行します。自動組版の許可はタブを閉じたり、別のファイル名で保存したりすると解除されます。Makefile 本体の内容やリンク先、組版設定を変更した場合も ⌘Return で再開してください。
+
+別のターゲットを使う場合や PDF の保存先が違う場合は、「Makefile で組版」の隣のスライダーアイコンから「組版設定」を開きます。たとえば `make camera` で `build/report.pdf` ができる場合は次のように指定し、「適用して組版」を押します。
+
+| 設定 | 入力例 | 空欄の場合 |
+| --- | --- | --- |
+| ターゲット | `camera` | Makefile の既定ターゲット |
+| 出力 PDF | `build/report.pdf` | 原稿と同じフォルダの同名 PDF |
+
+設定はタブ単位です。出力 PDF はプレビューで読むファイルを指定します。PDF の生成先自体は Makefile で設定してください。SyncTeX を使うときは、組版コマンドに `-synctex=1` を付け、対応する同期ファイルを PDF と一緒に残してください。組版に失敗した場合は出力欄にログの末尾が表示されます。
 
 ### Julia Notebook を編集する
 
@@ -155,6 +171,7 @@ UTF-8 のテキストを扱い、BOM と CRLF を引き継ぎます。外部で�
 リポジトリ直下で実行します。
 
 - `make test` で日本語の保存、外部変更の検出、補完、組版、PDF 読み込み、SyncTeX の往復、Julia 単体実行、Notebook の編集と再読込を検証します。
+- `make test-tex` は一時フォルダで Makefile の初回実行、保存時の再組版、別ターゲット・別出力先、SyncTeX、エラー表示、通常の `latexmk` への切り替えを検証します。
 - `make test-assist` で補完のキー操作、変換中の抑止、AI の送信範囲と反映先、模擬 CLI での送受信・停止・タイムアウトを検証します。外部サービスへの送信はありません。
 - `make test-markdown` で、画面を開かずに WebKit の描画、3 種類の表示、リアルタイム更新、書式、保存と再読込、Notebook のプレビューを検証します。
 - `make test-kernel` で Notebook のセル間の変数共有、日本語出力、エラー後の再実行、PNG の内容を検証します。通常の起動と、ローカル通信の拒否を模擬した起動を試します。実際に使用したカーネル名が表示されます。ブラウザを使う JupyterLab 連携は別途確認してください。

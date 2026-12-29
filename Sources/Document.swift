@@ -39,7 +39,14 @@ final class Document: ObservableObject, Identifiable {
   var vim: Worker?
   @Published var localProcess: Process?
   var lab: Worker?
-  var building = false, pending = false
+  @Published private(set) var building = false
+  @Published private(set) var hasMakefile = false
+  @Published private(set) var makeOptions = TeXBuild.Options()
+  @Published private var approvedMakefile: TeXBuild.Makefile?
+  var autoMake: Bool { approvedMakefile != nil }
+  private(set) var pdfURL: URL?
+  private var pending: TeXBuild?
+  private var currentBuild: UUID?
   let editor = CodeView(frame: .zero)
   let scroll = NSScrollView()
   init(url: URL? = nil, template: Template? = nil, header: String? = nil) throws {
@@ -76,7 +83,7 @@ final class Document: ObservableObject, Identifiable {
     location = "\(c.0+1) 行　\(c.1.count+1) 列"
   }
   func focus() { editor.window?.makeFirstResponder(editor) }
-  @discardableResult func save(as copy: Bool = false) -> Bool {
+  @discardableResult func save(as copy: Bool = false, typeset: Bool = false) -> Bool {
     if editor.hasMarkedText() { editor.unmarkText() }
     var dest = url
     if copy || dest == nil {
@@ -103,7 +110,7 @@ final class Document: ObservableObject, Identifiable {
       if url != dest {
         lab?.stop()
         lab = nil
-        pdf = nil
+        resetTeX()
         output = ""
         image = nil
       }
@@ -111,7 +118,7 @@ final class Document: ObservableObject, Identifiable {
       changed()
       status = "保存しました"
       Workspace.shared.refresh()
-      if ext == "tex" { build() }
+      if ext == "tex" { build(manual: typeset) }
       return true
     } catch {
       NSAlert(error: error).runModal()
@@ -129,35 +136,101 @@ final class Document: ObservableObject, Identifiable {
     default: return false
     }
   }
-  func build() {
+  private func resetTeX() {
+    hasMakefile = false
+    makeOptions = TeXBuild.Options()
+    approvedMakefile = nil
+    pending = nil
+    currentBuild = nil
+    pdf = nil
+    pdfURL = nil
+    syncTarget = nil
+  }
+
+  func configureMake(_ options: TeXBuild.Options) throws {
+    try options.validate()
+    guard options != makeOptions else { return }
+    makeOptions = options
+    pauseMake()
+  }
+
+  func pauseMake() {
+    approvedMakefile = nil
+    pending = nil
+    currentBuild = nil
+    syncTarget = nil
+    pdfURL = nil
+    pdf = nil
+    output = ""
+    status = "Makefile を確認して ⌘Return で組版してください。"
+  }
+
+  private func build(manual: Bool = false) {
     guard let file = url, ext == "tex" else { return }
-    if building {
-      pending = true
-      return
+    currentBuild = nil
+    pending = nil
+    do {
+      let recipe = try TeXBuild.Makefile(for: file)
+      hasMakefile = recipe != nil
+      if let recipe {
+        guard manual || recipe == approvedMakefile else {
+          let changed = autoMake
+          pauseMake()
+          if changed { status = "Makefile が変更されました。確認後に ⌘Return で再開してください。" }
+          return
+        }
+      } else {
+        makeOptions = TeXBuild.Options()
+      }
+      let request = try TeXBuild(source: file, makefile: recipe, options: makeOptions)
+      approvedMakefile = recipe
+      if manual { showResult = true }
+      if building {
+        pending = request
+        status = "\(request.tool) で再組版を待機中…"
+      } else {
+        launch(request)
+      }
+    } catch {
+      approvedMakefile = nil
+      showBuildError(error)
     }
-    status = "組版中…"
+  }
+
+  private func showBuildError(_ error: Error) {
+    status = "組版エラー"
+    output = error.localizedDescription
+    showResult = true
+  }
+
+  private func launch(_ request: TeXBuild) {
+    let token = UUID()
+    currentBuild = token
+    status = "\(request.tool) で組版中…"
     building = true
     output = ""
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-      let result = Result { try compileTeX(file) }
+      let result = Result { try request.run() }
       DispatchQueue.main.async {
         guard let self else { return }
         self.building = false
-        if self.url == file {
-          switch result {
-          case .success(let data):
-            self.syncTarget = nil
-            self.pdf = PDFDocument(data: data)
-            self.status = "PDF　\(self.pdf?.pageCount ?? 0) ページ"
-          case .failure(let error):
-            self.status = "組版エラー"
-            self.output = error.localizedDescription
-            self.showResult = true
-          }
+        if let next = self.pending {
+          self.pending = nil
+          self.launch(next)
+          return
         }
-        if self.pending {
-          self.pending = false
-          self.build()
+        guard self.currentBuild == token, self.url == request.source else { return }
+        self.currentBuild = nil
+        do {
+          guard let pdf = PDFDocument(data: try result.get()), pdf.pageCount > 0 else {
+            throw Issue("PDF を読み込めません。\n\(request.pdf.path)")
+          }
+          self.syncTarget = nil
+          self.pdfURL = request.pdf
+          self.pdf = pdf
+          self.status = "\(request.tool)　\(request.pdf.lastPathComponent)　\(pdf.pageCount) ページ"
+        } catch {
+          self.showBuildError(error)
         }
       }
     }
@@ -168,7 +241,7 @@ final class Document: ObservableObject, Identifiable {
       return
     }
     guard ext == "jl" else {
-      save()
+      save(typeset: ext == "tex")
       return
     }
     guard localProcess == nil else { return }
@@ -268,7 +341,7 @@ final class Document: ObservableObject, Identifiable {
 
 extension Document {
   func sync(_ hit: SyncTeX.Hit? = nil) {
-    guard let file = url, ext == "tex", let pdf, !building, !dirty, output.isEmpty else {
+    guard let file = url, ext == "tex", let pdf, let pdfURL, !building, !dirty, output.isEmpty else {
       status = "保存して組版が完了してから同期してください。"
       return
     }
@@ -276,8 +349,8 @@ extension Document {
     if hit == nil { showResult = true }
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       do {
-        let line = try hit.map { try SyncTeX.reverse(file, hit: $0) }
-        let destination = line == nil ? try SyncTeX.forward(file, line: row) : nil
+        let line = try hit.map { try SyncTeX.reverse(file, hit: $0, pdf: pdfURL) }
+        let destination = line == nil ? try SyncTeX.forward(file, line: row, pdf: pdfURL) : nil
         DispatchQueue.main.async {
           guard let self, self.url == file, self.pdf === pdf, !self.dirty, !self.building else {
             return

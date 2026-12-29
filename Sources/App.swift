@@ -19,7 +19,8 @@ struct Entry: Identifiable {
       ])
       guard v.isSymbolicLink != true else { return nil }
       if v.isDirectory == true { return Entry(url: u, folder: true) }
-      return v.isRegularFile == true && allowed.contains(u.pathExtension.lowercased())
+        return v.isRegularFile == true && (allowed.contains(u.pathExtension.lowercased())
+          || u.lastPathComponent.lowercased() == "makefile")
         ? Entry(url: u, folder: false) : nil
     }.sorted {
       $0.folder != $1.folder
@@ -174,6 +175,76 @@ struct Tab: View {
       .help(doc.url?.path ?? doc.name)
   }
 }
+struct TeXControls: View {
+  @ObservedObject var doc: Document
+  @State private var settings = false
+  @State private var draft = TeXBuild.Options()
+  @State private var error = ""
+
+  private func apply(build: Bool) {
+    let options = TeXBuild.Options(
+      target: draft.target.trimmingCharacters(in: .whitespacesAndNewlines),
+      output: draft.output.trimmingCharacters(in: .whitespacesAndNewlines))
+    do {
+      try doc.configureMake(options)
+      settings = false
+      if build { doc.save(typeset: true) }
+      doc.focus()
+    } catch { self.error = error.localizedDescription }
+  }
+
+  var body: some View {
+    Button("PDFへ") { doc.sync() }.help("原稿と PDF の双方で ⌘クリックして移動")
+    if doc.hasMakefile {
+      Button {
+        draft = doc.makeOptions
+        error = ""
+        settings = true
+      } label: {
+        Label("組版設定", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+      }
+      .disabled(doc.building)
+      .help("Makefile のターゲットと出力 PDF を設定")
+      .popover(isPresented: $settings, arrowEdge: .bottom) {
+        VStack(alignment: .leading, spacing: 14) {
+          Text("Makefile の組版設定").font(.headline)
+          Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+            GridRow {
+              Text("ターゲット")
+              TextField("既定のターゲット", text: $draft.target)
+            }
+            GridRow {
+              Text("出力 PDF")
+              TextField(doc.url?.deletingPathExtension().lastPathComponent.appending(".pdf") ?? "main.pdf",
+                text: $draft.output)
+            }
+          }.textFieldStyle(.roundedBorder).autocorrectionDisabled()
+          Text("出力 PDF には Makefile が生成するファイルを指定します。原稿からの相対パス（例：build/main.pdf）も使えます。")
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+          if !error.isEmpty { Text(error).foregroundStyle(.red) }
+          if doc.autoMake {
+            Button("保存時の自動組版を解除") {
+              doc.pauseMake()
+              settings = false
+            }
+          } else {
+            Text("初回の組版後は、このタブを保存するたびに make を実行します。")
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          HStack {
+            Button("キャンセル") { settings = false }.keyboardShortcut(.cancelAction)
+            Spacer()
+            Button("適用") { apply(build: false) }
+            Button("適用して組版") { apply(build: true) }.buttonStyle(.borderedProminent)
+          }
+        }.controlSize(.regular).frame(width: 360).padding(18)
+      }
+    }
+    Button(doc.hasMakefile ? "Makefile で組版 ⌘↩" : "組版 ⌘↩") { doc.save(typeset: true) }
+      .help(doc.hasMakefile ? "このタブで Makefile を実行し、保存時の自動組版を有効にします" : "保存して latexmk で組版")
+  }
+}
+
 struct Pane: View {
   @ObservedObject var doc: Document
   var body: some View {
@@ -191,8 +262,7 @@ struct Pane: View {
             }
           }.pickerStyle(.segmented).labelsHidden().fixedSize()
         } else if doc.ext == "tex" {
-          Button("PDFへ") { doc.sync() }.help("原稿と PDF の双方で ⌘クリックして移動")
-          Button("組版 ⌘↩") { doc.save() }
+          TeXControls(doc: doc)
         } else if doc.ext == "jl" {
           if let p = doc.localProcess {
             Button("停止") { if p.isRunning { p.terminate() } }
@@ -222,6 +292,11 @@ struct Pane: View {
           Group {
             if doc.ext == "tex", doc.output.isEmpty, let pdf = doc.pdf {
               Preview(pdf: pdf, doc: doc, hit: doc.syncTarget)
+            } else if doc.ext == "tex" && doc.output.isEmpty && doc.building {
+              ProgressView(doc.status)
+            } else if doc.ext == "tex" && doc.output.isEmpty && doc.hasMakefile {
+              ContentUnavailableView("Makefile で組版", systemImage: "doc.badge.gearshape",
+                description: Text("信頼できる Makefile か確認し、⌘Return で組版してください。以後はこのタブを保存するたびに実行します。"))
             } else if doc.output.isEmpty && doc.image == nil {
               ContentUnavailableView(
                 doc.ext == "tex" ? "PDF プレビュー" : "Julia",
@@ -419,7 +494,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     urls.forEach { Workspace.shared.open($0) }
   }
 }
-#if !MARKDOWN_TESTS && !ASSIST_TESTS
+#if !MARKDOWN_TESTS && !ASSIST_TESTS && !TEX_TESTS
 @main
 #endif
 struct TSEditorApp: App {
