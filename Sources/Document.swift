@@ -40,6 +40,11 @@ final class Document: ObservableObject, Identifiable {
   @Published var localProcess: Process?
   var lab: Worker?
   @Published private(set) var building = false
+  @Published private(set) var project: TeXProject?
+  @Published private(set) var diagnostics: [TeXDiagnostic] = []
+  @Published var navigator: TeXNavigator.Tab?
+  let pdfTools = PDFTools()
+  private var preferredRoot: URL?
   @Published private(set) var hasMakefile = false
   @Published private(set) var makeOptions = TeXBuild.Options()
   @Published private var approvedMakefile: TeXBuild.Makefile?
@@ -49,7 +54,10 @@ final class Document: ObservableObject, Identifiable {
   private var currentBuild: UUID?
   let editor = CodeView(frame: .zero)
   let scroll = NSScrollView()
-  init(url: URL? = nil, template: Template? = nil, header: String? = nil) throws {
+  init(
+    url: URL? = nil, template: Template? = nil, header: String? = nil,
+    linkedTo parent: Document? = nil
+  ) throws {
     self.url = url
     suggested = template?.name ?? "untitled.txt"
     source = try Source(url.map { try Data(contentsOf: $0) })
@@ -63,7 +71,19 @@ final class Document: ObservableObject, Identifiable {
     editor.string = notebook?.text ?? template?.fill(header) ?? source.text
     changed()
     editor.setSelectedRange(NSRange(location: 0, length: 0))
-    if ext == "tex", url != nil { build() }
+    if ext == "tex", let url {
+      if let parent, let project = parent.project, project.files.contains(url) {
+        self.project = project
+        preferredRoot = project.root
+        makeOptions = parent.makeOptions
+        hasMakefile = parent.hasMakefile
+        pdf = parent.pdf
+        pdfURL = parent.pdfURL
+        if hasMakefile { status = "このタブでは ⌘Return で組版を開始します。" }
+      } else {
+        build()
+      }
+    }
   }
   func changed() {
     if let book = notebook {
@@ -137,6 +157,9 @@ final class Document: ObservableObject, Identifiable {
     }
   }
   private func resetTeX() {
+    project = nil
+    preferredRoot = nil
+    diagnostics = []
     hasMakefile = false
     makeOptions = TeXBuild.Options()
     approvedMakefile = nil
@@ -147,6 +170,13 @@ final class Document: ObservableObject, Identifiable {
     syncTarget = nil
   }
 
+  func chooseRoot(_ root: URL) {
+    guard project?.candidates.contains(root) == true else { return }
+    resetTeX()
+    preferredRoot = root
+    build()
+  }
+
   func configureMake(_ options: TeXBuild.Options) throws {
     try options.validate()
     guard options != makeOptions else { return }
@@ -155,6 +185,7 @@ final class Document: ObservableObject, Identifiable {
   }
 
   func pauseMake() {
+    diagnostics = []
     approvedMakefile = nil
     pending = nil
     currentBuild = nil
@@ -166,9 +197,23 @@ final class Document: ObservableObject, Identifiable {
   }
 
   private func build(manual: Bool = false) {
-    guard let file = url, ext == "tex" else { return }
+    guard let source = url, ext == "tex" else { return }
+    let discovered = TeXProject.discover(source, preferred: preferredRoot)
+    if let project, project.root != discovered.root {
+      resetTeX()
+    }
+    project = discovered
+    let file = discovered.root
+    diagnostics = []
     currentBuild = nil
     pending = nil
+    guard discovered.candidates.isEmpty else {
+      status = "メイン原稿を選択してください。"
+      hasMakefile = false
+      approvedMakefile = nil
+      pdf = nil
+      return
+    }
     do {
       let recipe = try TeXBuild.Makefile(for: file)
       hasMakefile = recipe != nil
@@ -199,7 +244,9 @@ final class Document: ObservableObject, Identifiable {
 
   private func showBuildError(_ error: Error) {
     status = "組版エラー"
-    output = error.localizedDescription
+    let log = error.localizedDescription
+    if let project { diagnostics = TeXDiagnostic.parse(log, project: project) }
+    output = String(log.suffix(16000))
     showResult = true
   }
 
@@ -219,7 +266,7 @@ final class Document: ObservableObject, Identifiable {
           self.launch(next)
           return
         }
-        guard self.currentBuild == token, self.url == request.source else { return }
+        guard self.currentBuild == token, self.project?.root == request.source else { return }
         self.currentBuild = nil
         do {
           guard let pdf = PDFDocument(data: try result.get()), pdf.pageCount > 0 else {
@@ -229,6 +276,15 @@ final class Document: ObservableObject, Identifiable {
           self.pdfURL = request.pdf
           self.pdf = pdf
           self.status = "\(request.tool)　\(request.pdf.lastPathComponent)　\(pdf.pageCount) ページ"
+          for other in Workspace.shared.docs
+          where other !== self && !other.building
+            && other.project?.root == request.source && other.makeOptions == self.makeOptions
+            && other.output.isEmpty && !other.dirty
+          {
+            other.syncTarget = nil
+            other.pdfURL = request.pdf
+            other.pdf = pdf
+          }
         } catch {
           self.showBuildError(error)
         }
@@ -341,16 +397,20 @@ final class Document: ObservableObject, Identifiable {
 
 extension Document {
   func sync(_ hit: SyncTeX.Hit? = nil) {
-    guard let file = url, ext == "tex", let pdf, let pdfURL, !building, !dirty, output.isEmpty else {
+    guard let file = url, ext == "tex", let pdf, let pdfURL, !building, !dirty, output.isEmpty
+    else {
       status = "保存して組版が完了してから同期してください。"
       return
     }
     let row = Source.cursor(editor.string, editor.selectedRange().location).0 + 1
+    let root = project?.root ?? file
+    let files = project?.files ?? [file]
     if hit == nil { showResult = true }
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       do {
-        let line = try hit.map { try SyncTeX.reverse(file, hit: $0, pdf: pdfURL) }
-        let destination = line == nil ? try SyncTeX.forward(file, line: row, pdf: pdfURL) : nil
+        let placement = try hit.map { try SyncTeX.locate(root, hit: $0, pdf: pdfURL, files: files) }
+        let destination =
+          placement == nil ? try SyncTeX.forward(file, line: row, pdf: pdfURL, root: root) : nil
         DispatchQueue.main.async {
           guard let self, self.url == file, self.pdf === pdf, !self.dirty, !self.building else {
             return
@@ -358,17 +418,9 @@ extension Document {
           if let destination {
             self.syncTarget = destination
             self.status = "PDF　\(destination.page) ページ"
-          } else if let line {
-            let lines = self.editor.string.components(separatedBy: "\n")
-            guard line <= lines.count else { return }
-            let pos = lines.prefix(line - 1).reduce(0) { $0 + $1.utf16.count + 1 }
-            let r = NSRange(location: pos, length: 0)
-            self.editor.setSelectedRange(r)
-            self.editor.scrollRangeToVisible(r)
-            self.editor.showFindIndicator(for: (self.editor.string as NSString).lineRange(for: r))
-            if self.mode != "INSERT" { self.vim?.send(["key": "<Esc>\(line)G0"]) }
-            self.focus()
-            self.status = "原稿　\(line) 行"
+          } else if let placement {
+            Workspace.shared.jump(
+              to: TeXPlace(file: placement.file, line: placement.line), from: self)
           }
         }
       } catch { DispatchQueue.main.async { self?.status = error.localizedDescription } }

@@ -96,9 +96,9 @@ enum SyncTeX {
     }
     return result
   }
-  static func forward(_ file: URL, line: Int, pdf output: URL? = nil) throws -> Hit {
+  static func forward(_ file: URL, line: Int, pdf output: URL? = nil, root: URL? = nil) throws -> Hit {
     let pdf = output ?? file.deletingPathExtension().appendingPathExtension("pdf")
-    let r = try query(file, ["view", "-i", "\(line):0:\(file.path)", "-o", pdf.path])
+    let r = try query(root ?? file, ["view", "-i", "\(line):0:\(file.path)", "-o", pdf.path])
     guard let p = Int(r["Page"] ?? ""), p > 0, let x = Double(r["x"] ?? ""),
       let y = Double(r["y"] ?? ""), x.isFinite, y.isFinite
     else { throw Issue("対応する PDF の位置がありません。") }
@@ -106,24 +106,27 @@ enum SyncTeX {
   }
   static func reverse(_ file: URL, hit: Hit, pdf output: URL? = nil) throws -> Int {
     let pdf = output ?? file.deletingPathExtension().appendingPathExtension("pdf")
+    return try locate(file, hit: hit, pdf: pdf, files: [file]).line
+  }
+  static func locate(_ file: URL, hit: Hit, pdf: URL, files: [URL]) throws -> (file: URL, line: Int) {
     let r = try query(file, ["edit", "-o", "\(hit.page):\(hit.x):\(hit.y):\(pdf.path)"])
     guard let path = r["Input"], let line = Int(r["Line"] ?? ""), line > 0 else {
       throw Issue("対応する原稿の行がありません。")
     }
     let target = URL(fileURLWithPath: path, relativeTo: file.deletingLastPathComponent())
       .standardizedFileURL
-    guard target.resolvingSymlinksInPath().path == file.resolvingSymlinksInPath().path else {
+    guard let source = files.first(where: { $0.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path }) else {
       throw Issue("別ファイルの位置です。\(target.lastPathComponent) の \(line) 行目")
     }
     // LuaTeX can attribute the last glyph of a paragraph to its terminating blank line.
-    let rows = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+    let rows = try String(contentsOf: source, encoding: .utf8).components(separatedBy: "\n")
     if line > 1, line <= rows.count,
       rows[line - 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       !rows[line - 2].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
-      return line - 1
+      return (source,line - 1)
     }
-    return line
+    return (source,line)
   }
 }
 

@@ -19,7 +19,8 @@ struct Entry: Identifiable {
       ])
       guard v.isSymbolicLink != true else { return nil }
       if v.isDirectory == true { return Entry(url: u, folder: true) }
-        return v.isRegularFile == true && (allowed.contains(u.pathExtension.lowercased())
+      return v.isRegularFile == true
+        && (allowed.contains(u.pathExtension.lowercased())
           || u.lastPathComponent.lowercased() == "makefile")
         ? Entry(url: u, folder: false) : nil
     }.sorted {
@@ -41,7 +42,9 @@ final class Workspace: ObservableObject {
   @Published var sheet: String?
   @Published var aiTarget: AITarget?
   @MainActor func askAI() {
-    guard sheet == nil, aiTarget == nil, let current, !current.editor.hasMarkedText() else { return }
+    guard sheet == nil, aiTarget == nil, let current, !current.editor.hasMarkedText() else {
+      return
+    }
     current.editor.completer.dismiss()
     aiTarget = AITarget(current)
   }
@@ -194,54 +197,75 @@ struct TeXControls: View {
   }
 
   var body: some View {
-    Button("PDFへ") { doc.sync() }.help("原稿と PDF の双方で ⌘クリックして移動")
-    if doc.hasMakefile {
-      Button {
-        draft = doc.makeOptions
-        error = ""
-        settings = true
-      } label: {
-        Label("組版設定", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
-      }
-      .disabled(doc.building)
-      .help("Makefile のターゲットと出力 PDF を設定")
-      .popover(isPresented: $settings, arrowEdge: .bottom) {
-        VStack(alignment: .leading, spacing: 14) {
-          Text("Makefile の組版設定").font(.headline)
-          Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-            GridRow {
-              Text("ターゲット")
-              TextField("既定のターゲット", text: $draft.target)
-            }
-            GridRow {
-              Text("出力 PDF")
-              TextField(doc.url?.deletingPathExtension().lastPathComponent.appending(".pdf") ?? "main.pdf",
-                text: $draft.output)
-            }
-          }.textFieldStyle(.roundedBorder).autocorrectionDisabled()
-          Text("出力 PDF には Makefile が生成するファイルを指定します。原稿からの相対パス（例：build/main.pdf）も使えます。")
-            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-          if !error.isEmpty { Text(error).foregroundStyle(.red) }
-          if doc.autoMake {
-            Button("保存時の自動組版を解除") {
-              doc.pauseMake()
-              settings = false
-            }
-          } else {
-            Text("初回の組版後は、このタブを保存するたびに make を実行します。")
-              .fixedSize(horizontal: false, vertical: true)
-          }
-          HStack {
-            Button("キャンセル") { settings = false }.keyboardShortcut(.cancelAction)
-            Spacer()
-            Button("適用") { apply(build: false) }
-            Button("適用して組版") { apply(build: true) }.buttonStyle(.borderedProminent)
-          }
-        }.controlSize(.regular).frame(width: 360).padding(18)
-      }
+    Button {
+      doc.browse(.outline)
+    } label: {
+      Label("原稿・文献", systemImage: "list.bullet.indent")
     }
-    Button(doc.hasMakefile ? "Makefile で組版 ⌘↩" : "組版 ⌘↩") { doc.save(typeset: true) }
-      .help(doc.hasMakefile ? "このタブで Makefile を実行し、保存時の自動組版を有効にします" : "保存して latexmk で組版")
+    .help("アウトライン・ファイル・文献")
+    .popover(
+      isPresented: Binding(get: { doc.navigator != nil }, set: { if !$0 { doc.navigator = nil } })
+    ) {
+      TeXNavigator(doc: doc, tab: doc.navigator ?? .outline)
+    }
+    Button("PDFへ") { doc.sync() }.help("原稿と PDF の双方で ⌘クリックして移動")
+    if let project = doc.project, !project.candidates.isEmpty {
+      Menu("メイン原稿を選択") {
+        ForEach(project.candidates, id: \.self) { url in
+          Button(url.path) { doc.chooseRoot(url) }
+        }
+      }.fixedSize()
+    } else {
+      if doc.hasMakefile {
+        Button {
+          draft = doc.makeOptions
+          error = ""
+          settings = true
+        } label: {
+          Label("組版設定", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+        }
+        .disabled(doc.building)
+        .help("Makefile のターゲットと出力 PDF を設定")
+        .popover(isPresented: $settings, arrowEdge: .bottom) {
+          VStack(alignment: .leading, spacing: 14) {
+            Text("Makefile の組版設定").font(.headline)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+              GridRow {
+                Text("ターゲット")
+                TextField("既定のターゲット", text: $draft.target)
+              }
+              GridRow {
+                Text("出力 PDF")
+                TextField(
+                  doc.project?.root.deletingPathExtension().lastPathComponent.appending(".pdf")
+                    ?? "main.pdf",
+                  text: $draft.output)
+              }
+            }.textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            Text("Makefile が生成する PDF を指定します。メイン原稿からの相対パス（例：build/main.pdf）も使えます。")
+              .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !error.isEmpty { Text(error).foregroundStyle(.red) }
+            if doc.autoMake {
+              Button("保存時の自動組版を解除") {
+                doc.pauseMake()
+                settings = false
+              }
+            } else {
+              Text("初回の組版後は、このタブを保存するたびに make を実行します。")
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+              Button("キャンセル") { settings = false }.keyboardShortcut(.cancelAction)
+              Spacer()
+              Button("適用") { apply(build: false) }
+              Button("適用して組版") { apply(build: true) }.buttonStyle(.borderedProminent)
+            }
+          }.controlSize(.regular).frame(width: 360).padding(18)
+        }
+      }
+      Button(doc.hasMakefile ? "Makefile で組版 ⌘↩" : "組版 ⌘↩") { doc.save(typeset: true) }
+        .help(doc.hasMakefile ? "このタブで Makefile を実行し、保存時の自動組版を有効にします" : "保存して latexmk で組版")
+    }
   }
 }
 
@@ -251,7 +275,11 @@ struct Pane: View {
     VStack(spacing: 0) {
       HStack {
         Text(doc.ext.uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
-        Text(doc.url?.deletingLastPathComponent().path ?? "未保存").lineLimit(1).truncationMode(.head)
+        Text(
+          doc.project.map { "メイン  " + $0.root.lastPathComponent } ?? doc.url?
+            .deletingLastPathComponent().path ?? "未保存"
+        ).lineLimit(1).truncationMode(.head)
+          .help(doc.project?.root.path ?? doc.url?.path ?? "")
           .foregroundStyle(.secondary)
         Spacer()
         if doc.isMarkdown {
@@ -286,16 +314,26 @@ struct Pane: View {
           TextPane(doc: doc).frame(minWidth: 310, maxWidth: .infinity, maxHeight: .infinity)
         }
         if doc.isMarkdown && doc.markdownLayout != .source {
-          MarkdownPreview(text: doc.markdownText, file: doc.url, openDocument: Workspace.shared.open)
-            .id(doc.url).frame(minWidth: 240, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+          MarkdownPreview(
+            text: doc.markdownText, file: doc.url, openDocument: Workspace.shared.open
+          )
+          .id(doc.url).frame(
+            minWidth: 240, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
         } else if doc.showResult && ["tex", "jl"].contains(doc.ext) {
           Group {
             if doc.ext == "tex", doc.output.isEmpty, let pdf = doc.pdf {
-              Preview(pdf: pdf, doc: doc, hit: doc.syncTarget)
+              PDFPane(doc: doc, pdf: pdf, tools: doc.pdfTools)
+            } else if doc.ext == "tex" && !doc.output.isEmpty {
+              TeXProblems(doc: doc)
+            } else if doc.ext == "tex" && doc.project?.candidates.isEmpty == false {
+              ContentUnavailableView(
+                "メイン原稿を選択", systemImage: "doc.on.doc",
+                description: Text("このファイルを読み込む原稿が複数あります。上のメニューで選択してください。"))
             } else if doc.ext == "tex" && doc.output.isEmpty && doc.building {
               ProgressView(doc.status)
             } else if doc.ext == "tex" && doc.output.isEmpty && doc.hasMakefile {
-              ContentUnavailableView("Makefile で組版", systemImage: "doc.badge.gearshape",
+              ContentUnavailableView(
+                "Makefile で組版", systemImage: "doc.badge.gearshape",
                 description: Text("信頼できる Makefile か確認し、⌘Return で組版してください。以後はこのタブを保存するたびに実行します。"))
             } else if doc.output.isEmpty && doc.image == nil {
               ContentUnavailableView(
@@ -327,7 +365,8 @@ struct Pane: View {
 }
 
 final class PreferencesState: ObservableObject {
-  @Published var autoComplete = UserDefaults.standard.object(forKey: "automaticCompletion") as? Bool ?? true
+  @Published var autoComplete =
+    UserDefaults.standard.object(forKey: "automaticCompletion") as? Bool ?? true
   @Published var key = "japanese"
   @Published var headers = Workspace.shared.headers
   @Published var warning = ""
@@ -495,7 +534,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
   }
 }
 #if !MARKDOWN_TESTS && !ASSIST_TESTS && !TEX_TESTS
-@main
+  @main
 #endif
 struct TSEditorApp: App {
   @NSApplicationDelegateAdaptor(Delegate.self) var delegate
@@ -520,6 +559,12 @@ struct TSEditorApp: App {
         }
         CommandMenu("実行") {
           Button("AI に相談…") { ws.askAI() }.keyboardShortcut("a", modifiers: [.command, .shift])
+          Button("原稿のアウトライン") { ws.current?.browse(.outline) }
+            .keyboardShortcut("o", modifiers: [.command, .option]).disabled(
+              ws.current?.ext != "tex")
+          Button("文献を検索して引用…") { ws.current?.browse(.citations) }
+            .keyboardShortcut("c", modifiers: [.command, .option]).disabled(
+              ws.current?.ext != "tex")
           Divider()
           Button("Julia 単体で実行") { ws.current?.runLocal() }.keyboardShortcut(
             .return, modifiers: [.option, .command])
@@ -634,10 +679,14 @@ struct NotebookPane: View {
                   }.disabled(doc.busy).controlSize(.small)
                 }
               }
-              if !doc.output.isEmpty { Text(doc.output).foregroundStyle(.red).textSelection(.enabled) }
+              if !doc.output.isEmpty {
+                Text(doc.output).foregroundStyle(.red).textSelection(.enabled)
+              }
               if book.type == "markdown" {
-                MarkdownPreview(text: book.text, file: doc.url, compact: true,
-                  openDocument: Workspace.shared.open).id(doc.url).id(book.index)
+                MarkdownPreview(
+                  text: book.text, file: doc.url, compact: true,
+                  openDocument: Workspace.shared.open
+                ).id(doc.url).id(book.index)
               } else {
                 ScrollView {
                   VStack(alignment: .leading, spacing: 6) {

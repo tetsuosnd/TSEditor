@@ -94,7 +94,7 @@ struct TeXBuild {
       let part = pipe.fileHandleForReading.availableData
       if part.isEmpty { break }
       log.append(part)
-      if log.count > 4500 { log = Data(log.suffix(4500)) }
+      if log.count > 262144 { log = Data(log.suffix(262144)) }
     }
     process.waitUntilExit()
     let tail = String(decoding: log, as: UTF8.self)

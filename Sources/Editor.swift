@@ -269,20 +269,13 @@ struct Preview: NSViewRepresentable {
   final class Coordinator { var last: UUID? }
   func makeCoordinator() -> Coordinator { Coordinator() }
   func makeNSView(context: Context) -> SyncView {
-    let view = SyncView()
+    let view = doc.pdfTools.view
     view.owner = doc
-    view.displayMode = .singlePageContinuous
-    view.autoScales = true
+    if view.document === pdf { context.coordinator.last = hit?.id }
     return view
   }
   func updateNSView(_ view: SyncView, context: Context) {
-    if view.document !== pdf {
-      let index = view.currentPage.flatMap { view.document?.index(for: $0) } ?? 0
-      view.document = pdf
-      if pdf.pageCount > 0, let page = pdf.page(at: min(index, pdf.pageCount - 1)) {
-        view.go(to: page)
-      }
-    }
+    doc.pdfTools.display(pdf)
     if let hit, context.coordinator.last != hit.id {
       context.coordinator.last = hit.id
       DispatchQueue.main.async { view.jump(hit) }

@@ -169,7 +169,10 @@ struct TeXTests {
 
   static func main() {
     NSApplication.shared.setActivationPolicy(.prohibited)
-    do { try exercise() } catch {
+    do {
+      try projectTests()
+      try exercise()
+    } catch {
       print(error.localizedDescription)
       exit(1)
     }

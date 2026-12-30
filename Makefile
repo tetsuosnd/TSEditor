@@ -16,20 +16,20 @@ test-markdown:
 	@ditto Resources/Markdown build/Markdown
 	@ditto Resources/Completion build/Completion
 	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
-	  -D MARKDOWN_TESTS -module-cache-path build/modules Sources/*.swift Tests/MarkdownTests.swift -o build/markdown-tests
+	  -whole-module-optimization -D MARKDOWN_TESTS -module-cache-path build/modules Sources/*.swift Tests/MarkdownTests.swift -o build/markdown-tests
 	build/markdown-tests
 
 test-assist:
 	@mkdir -p build/modules
 	@ditto Resources/Completion build/Completion
 	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
-	  -D ASSIST_TESTS -module-cache-path build/modules Sources/*.swift Tests/AssistTests.swift -o build/assist-tests
+	  -whole-module-optimization -D ASSIST_TESTS -module-cache-path build/modules Sources/*.swift Tests/AssistTests.swift -o build/assist-tests
 	build/assist-tests
 
 test-tex:
 	@mkdir -p build/modules build/texcache
 	DEVELOPER_DIR="$${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}" xcrun swiftc \
-	  -D TEX_TESTS -module-cache-path build/modules Sources/*.swift Tests/TeXTests.swift -o build/tex-tests
+	  -whole-module-optimization -D TEX_TESTS -module-cache-path build/modules Sources/*.swift Tests/TeXTests.swift Tests/ProjectTests.swift -o build/tex-tests
 	TEXMFVAR="$(CURDIR)/build/texcache" build/tex-tests
 
 install: build
